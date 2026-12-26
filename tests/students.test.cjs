@@ -80,3 +80,19 @@ test('complete roster preserves linked IDs and archives absent records without r
   assert.throws(()=>c.rosterPlan(rows.slice(1),students,classes));
   assert.throws(()=>c.rosterPlan([...rows.slice(1),rows[1]],students,classes));
 });
+test('dashboard, active list and class totals use the same pupils across dates and duplicates',async()=>{
+  const c=setup();
+  const active=Array.from({length:202},(_,i)=>({...row,id:'p'+i,mykid:String(100000000000+i),nama:'Murid '+i,kelasId:i%2?'a':'b'}));
+  active[201].mula='2027-01-04';
+  const copies=active.slice(0,15).map((s,i)=>({...s,id:'z'+i,kelasId:i?'b':'gone'}));
+  const all=[...copies,...active,{...row,id:'end',statusRMT:'Tamat'},{...row,id:'off',statusRMT:'Tidak Aktif'}];
+  const classes=[{id:'a'},{id:'b'}];
+  const result=c.studentView(all,classes);
+  assert.equal(result.active.length,202);
+  assert.equal(result.extra.size,15);
+  assert.equal(result.unassigned,0);
+  for(const cls of classes)assert.equal(result.active.filter(s=>s.kelasId===cls.id).length,101);
+  assert.equal(c.studentView(active.slice(0,186),classes).active.length,186);
+  assert.equal(c.studentView(active,[]).unassigned,202);
+  assert.equal(all.length,219);
+});

@@ -912,20 +912,21 @@ function toggleDark(){
 --------------------------------------------------------- */
 async function pageDashboard(v){
   const [students,classes,users,school]=await Promise.all([DB.getStudents(),DB.getClasses(),DB.getUsers(),DB.getSchool()]);
-  const rmtAktif=students.filter(aktifHariIni);
+  const rmtAktif=studentView(students,classes).active;
+  const attendanceRoster=students.filter(aktifHariIni);
   const today=new Date(); const y=today.getFullYear(),m=today.getMonth(),d=today.getDate();
   // hadir hari ini merentas semua kelas
   let hadir=0,tidak=0;
   const todayRecs=await Promise.all(classes.map(c=>DB.getAttendance(c.id,y,m)));
   classes.forEach((c,ci)=>{
     const rec=todayRecs[ci];
-    for(const s of rmtAktif.filter(x=>x.kelasId===c.id)){
+    for(const s of attendanceRoster.filter(x=>x.kelasId===c.id)){
       const mark=rec[s.id]?.[d];
       if(mark==='H')hadir++; else if(mark==='X')tidak++;
     }
   });
   const teachers=users.filter(u=>u.role.startsWith('Guru'));
-  const monthly=await buildMonthlyChart(classes,rmtAktif,y);
+  const monthly=await buildMonthlyChart(classes,attendanceRoster,y);
 
   if(!onPage('dashboard'))return; // halaman lain sudah dibuka — jangan tindih
 
@@ -993,8 +994,8 @@ async function pageDashboard(v){
       </div>
       <div class="scard">
         <div class="sh">${IC.student}<div><div class="st">Murid RMT</div>
-          <div class="ss">Status aktif</div></div></div>
-        <div class="sv"><b id="hv-m">0</b><span>murid</span></div>
+          <div class="ss">Murid aktif · Semua kelas</div></div></div>
+        <div class="sv"><b id="hv-m">${rmtAktif.length}</b><span>murid</span></div>
       </div>
       <div class="scard">
         <div class="sh">${IC.cls}<div><div class="st">Kelas</div>
@@ -1021,7 +1022,7 @@ async function pageDashboard(v){
   if(mPct!=null) countUp($('#hv-pct'),mPct,900);
   countUp($('#hv-h'),hadir,700);
   countUp($('#hv-x'),tidak,700);
-  countUp($('#hv-m'),rmtAktif.length,700);
+
 }
 function stat(cls,ico,val,lbl){
   return `<div class="stat ${cls}"><div class="ico">${ico}</div>
@@ -2479,6 +2480,8 @@ async function syncRoster2027(file,v){
   const {updates,created,added,unknown,archived}=plan;
   if(updates.length+created.length>495)throw Error('Terlalu banyak perubahan untuk satu transaksi. Tiada rekod diubah.');
   if(!await confirmDialog('Gunakan 186 murid untuk sesi 2027? '+added+' baharu, '+(186-added)+' padanan MyKid, '+archived+' rekod ke arkib dan '+created.length+' kelas baharu. '+unknown+' jantina belum diisi. '+(sesi===2026?'Sesi 2026 akan disimpan dan sesi ditukar kepada 2027. ':'')+'Rekod di luar senarai termasuk Tahun 1 tidak lagi aktif.'))return;
+  openModal('<div class="modal-head"><h3>Menyelaraskan sesi 2027</h3></div><div class="modal-body" id="sync-progress" role="status">Jangan tutup halaman sehingga semakan selesai.</div>');
+  const progress=msg=>{const el=$('#sync-progress');if(el)el.textContent=msg;};
   const backup=rosters.doc();
   const before=Object.fromEntries(students.map(({id,...s})=>[id,s]));
   const snapshot={sesi,students:before,classes,tarikh:new Date().toISOString()};
@@ -2488,18 +2491,22 @@ async function syncRoster2027(file,v){
     if(Number(cur.data()?.sesi||APP_CFG.sesi)!==sesi||cur.data()?.rosterRevision!==settings.data()?.rosterRevision)throw Error('Sesi telah berubah. Cuba semula.');
     const prior=sesi===2026?await tx.get(rosters.doc('2026')):null;
     for(let i=0;i<students.length;i+=35){
+      progress('Semakan rekod asal · '+i+' / '+students.length);
       await Promise.all(students.slice(i,i+35).map(async s=>{
         const doc=await tx.get(fbDB.collection('students').doc(s.id));
         if(!doc.exists||fields.some(k=>doc.data()[k]!==s[k]))throw Error('Senarai berubah semasa semakan. Cuba semula.');
       }));
     }
+    progress("Menyimpan arkib dan senarai baharu…");
     tx.set(backup,{...snapshot,jenis:'Sebelum penyelarasan 2027'});
     if(prior&&!prior.exists)tx.set(prior.ref,snapshot);
     for(const {id,...c} of created)tx.set(fbDB.collection('classes').doc(id),c);
     for(const {id,...s} of updates)tx.set(fbDB.collection('students').doc(id),s,{merge:true});
     tx.set(school,{sesi:2027,rosterRevision:backup.id},{merge:true});
   });
+  progress('Mengesahkan jumlah daripada pangkalan data…');
   APP_CFG.sesi=2027;
+  showCopies=false;
   SCAN.students=null;SCAN.classes=null;
   MURID_FILTER={q:'',kelasId:'',statusRMT:'Aktif'};
   await DB.addLog('Selaras 2027','186 murid, '+archived+' diarkibkan. Salinan '+backup.id);
@@ -2534,14 +2541,14 @@ async function pageMurid(v){
       if(onPage('murid'))pageMurid(v);
     });
   }
+  const view=studentView(students,classes);
   let list=students;
   if(!seesAllClasses()) list=list.filter(s=>s.kelasId===CURRENT.kelasId);
   if(MURID_FILTER.q) list=list.filter(s=>s.nama.toLowerCase().includes(MURID_FILTER.q.trim().toLowerCase())||kidKey(s).includes(studentText(MURID_FILTER.q).replace(/[-\s]/g,"")));
   if(MURID_FILTER.kelasId) list=list.filter(s=>s.kelasId===MURID_FILTER.kelasId);
   if(MURID_FILTER.statusRMT) list=list.filter(s=>s.statusRMT===MURID_FILTER.statusRMT);
-  const validClasses=new Set(classes.map(c=>c.id));
-  const extra=new Set(studentGroups(list).flatMap(group=>
-    group.sort((a,b)=>Number(validClasses.has(b.kelasId))-Number(validClasses.has(a.kelasId))).slice(1)));
+  const extra=new Set(list.filter(s=>view.extra.has(s)));
+  const uniqueCount=list.length-extra.size;
   if(!showCopies)list=list.filter(s=>!extra.has(s));
   list.sort((a,b)=>a.nama.localeCompare(b.nama));
 
@@ -2572,7 +2579,7 @@ async function pageMurid(v){
   v.innerHTML=`
     <div class="page-head">
       <div class="htxt"><h2>Maklumat Murid</h2>
-        <div class="sub">${list.length} murid RMT · ${MURID_FILTER.statusRMT||'Semua status'}</div></div>
+        <div class="sub">${uniqueCount} murid RMT · ${MURID_FILTER.statusRMT==='Tamat'?'Arkib':MURID_FILTER.statusRMT}</div></div>
       <div class="spacer"></div>
       ${kad&&isAdmin()&&list.length?'<button class="btn btn-sm" id="impBtn">Import CSV</button>':''}
       ${bolehTambahMurid()?(kad?`<button class="fab-add" id="addBtn" title="Tambah murid">${IC.plus}</button>`
@@ -2594,7 +2601,7 @@ async function pageMurid(v){
         <option ${MURID_FILTER.statusRMT==='Aktif'?'selected':''}>Aktif</option>
         <option ${MURID_FILTER.statusRMT==='Tidak Aktif'?'selected':''}>Tidak Aktif</option>
         <option value="Tamat" ${MURID_FILTER.statusRMT==='Tamat'?'selected':''}>Arkib</option></select></div>
-      <span style="align-self:center;color:var(--muted);font-size:13px">${list.length} murid</span>
+      <span style="align-self:center;color:var(--muted);font-size:13px">${uniqueCount} murid${showCopies&&extra.size?` · ${list.length} rekod`:''}</span>
     </div>
     ${kad
       ? (list.length? `<div class="plist">${senaraiKad}</div>`
@@ -2612,7 +2619,10 @@ async function pageMurid(v){
       const f=file.files[0];if(!f)return;
       btn.disabled=true;msg.textContent='Menyemak senarai…';
       try{await withStudentLock(()=>syncRoster2027(f,v));msg.textContent='';}
-      catch(e){msg.textContent=e.message||'Semakan gagal.';}
+      catch(e){
+        msg.textContent=e.message||'Semakan gagal.';
+        openModal('<div class="modal-head"><h3>Penyelarasan belum disahkan</h3></div><div class="modal-body">'+esc(msg.textContent)+'</div><div class="modal-foot"><button class="btn" onclick="closeModal()">Tutup</button></div>');
+      }
       finally{btn.disabled=false;file.value='';}
     };
   }
@@ -2647,6 +2657,18 @@ function sameStudentCopy(a,b){
   return /^\d{12}$/.test(kidKey(a)) && kidKey(a)===kidKey(b)
     && nameKey(a)===nameKey(b) && a.tahun===b.tahun && a.statusRMT===b.statusRMT
     && (a.mula||'')===(b.mula||'') && (a.tamat||'')===(b.tamat||'');
+}
+// Pilih wakil sekali untuk seluruh sekolah sebelum tapisan kelas dan carian.
+// Tarikh mula/tamat hanya digunakan semasa mengira kehadiran mengikut tempoh.
+function studentView(students,classes){
+  const valid=new Set(classes.map(c=>c.id)),extra=new Set();
+  for(const group of studentGroups(students)){
+    group.sort((a,b)=>Number(valid.has(b.kelasId))-Number(valid.has(a.kelasId))||
+      String(a.id).localeCompare(String(b.id)));
+    for(const copy of group.slice(1))extra.add(copy);
+  }
+  const active=students.filter(s=>s.statusRMT==='Aktif'&&!extra.has(s));
+  return {active,extra,unassigned:active.filter(s=>!valid.has(s.kelasId)).length};
 }
 function studentGroups(students){
   const groups=new Map();
@@ -2890,7 +2912,8 @@ function importCSVModal(classes,v){
 async function pageKelas(v){
   const [classes,users,students]=await Promise.all([DB.getClasses(),DB.getUsers(),DB.getStudents()]);
   const gName=id=>{const u=users.find(x=>x.id===id);return u?u.nama:'—';};
-  const count=id=>students.filter(s=>s.kelasId===id&&s.statusRMT==='Aktif').length;
+  const {active,unassigned}=studentView(students,classes);
+  const count=id=>active.filter(s=>s.kelasId===id).length;
   const sorted=sortCls(classes); classes.length=0; classes.push(...sorted);
   const rows=classes.map((c,i)=>`<tr>
     <td>${i+1}</td><td>${esc(clsLabel(c))}</td><td>${esc(gName(c.guruId))}</td>
@@ -2900,7 +2923,7 @@ async function pageKelas(v){
     || `<tr><td colspan="5">${emptyState('Belum ada kelas.')}</td></tr>`;
   if(!onPage('kelas'))return; // halaman lain sudah dibuka — jangan tindih
   v.innerHTML=`
-    <div class="page-head"><h2>Maklumat Kelas</h2><div class="spacer"></div>
+    <div class="page-head"><div><h2>Maklumat Kelas</h2><div class="sub">${active.length} murid aktif${unassigned?` · ${unassigned} belum dipadankan dengan kelas`:''}</div></div><div class="spacer"></div>
       <button class="btn btn-primary" id="addBtn">${IC.plus} Tambah Kelas</button></div>
     <div class="tbl-wrap"><table class="data"><thead><tr>
       <th>Bil</th><th>Kelas</th><th>Guru Kelas</th><th>Murid aktif</th><th class="no-print">Tindakan</th></tr></thead>
