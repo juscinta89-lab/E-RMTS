@@ -35,3 +35,26 @@ test('protect forms, roster and conflicting records',async()=>{
   const d=setup([{...row,id:'a'},{...row,id:'b',statusRMT:'Tamat'}]);
   assert.equal((await d.importStudents([row])).archived,0);
 });
+test('page cleanup handles four copies plus five with a missing class, without CSV',async()=>{
+  const students=Array.from({length:9},(_,i)=>({...row,id:String(i),mykid:i<4?row.mykid:'180101015522',kelasId:i===8?'gone':'k'}));
+  const c=setup(students);
+  c.DEMO.attendance={jan:{records:{2:{1:'H'},6:{3:'X'}}}};
+  assert.equal(c.studentGroups(students).length,2);
+  assert.equal(await c.cleanStudentCopies(students,[{id:'k'}]),7);
+  const left=await c.DB.getStudents();
+  assert.deepEqual(left.map(s=>s.id),['2','6']);
+  assert.equal(await c.cleanStudentCopies(left,[{id:'k'}]),0);
+});
+test('do not archive distinct classes, conflicting dates, different names or linked copies',async()=>{
+  const students=[{...row,id:'a'},{...row,id:'b'},{...row,id:'c',kelasId:'q'},{...row,id:'d',mula:'2026-01-01'},{...row,id:'e',nama:'Other'}];
+  const c=setup(students);
+  c.DEMO.attendance={jan:{records:{a:{1:'H'},b:{2:'X'}}}};
+  assert.equal(await c.cleanStudentCopies(students,[{id:'k'},{id:'q'}]),0);
+  assert.equal(c.studentGroups(students)[0].length,4);
+});
+test('transaction skips a record changed after scan',async()=>{
+  const c=setup();
+  c.USE_FIREBASE=true;
+  c.fbDB={collection:()=>({doc:id=>id}),runTransaction:fn=>fn({get:async id=>({exists:true,data:()=>({...row,nama:id==='b'?'Changed':row.nama})}),update:()=>assert.fail()})};
+  assert.equal(await c.archiveStudentCopy({...row,id:'a'},{...row,id:'b'}),false);
+});

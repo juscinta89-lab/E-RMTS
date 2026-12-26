@@ -276,8 +276,8 @@ const DB = {
     }
   },
   /* KELAS */
-  async getClasses(){
-    if(USE_FIREBASE){const q=await fbDB.collection('classes').get();return q.docs.map(d=>({id:d.id,...d.data()}));}
+  async getClasses(fresh=false){
+    if(USE_FIREBASE){const q=await fbDB.collection('classes').get(fresh?{source:'server'}:{});return q.docs.map(d=>({id:d.id,...d.data()}));}
     return [...DEMO.classes];
   },
   async saveClass(o){
@@ -2399,14 +2399,39 @@ function recalcFooter(){
    9. HALAMAN: Maklumat Murid
 --------------------------------------------------------- */
 let MURID_FILTER={q:'',kelasId:'',statusRMT:''};
+let checkingCopies=false, checkedCopies='', showCopies=false, copyMessage='';
 async function pageMurid(v){
   const [students,classes]=await Promise.all([DB.getStudents(),DB.getClasses()]);
   const clsName=id=>{const c=classes.find(x=>x.id===id);return c?clsLabel(c):'—';};
+  if(!onPage('murid'))return;
+  const groups=studentGroups(students);
+  const signature=JSON.stringify(groups.flat().map(s=>[s.id,s.kelasId,s.tahun,s.statusRMT,s.mula,s.tamat,kidKey(s),s.nama,s.jantina]));
+  if(isAdmin()&&groups.length&&!checkingCopies&&signature!==checkedCopies){
+    checkingCopies=true;
+    copyMessage='Sedang menyemak salinan dan sejarah murid…';
+    withStudentLock(async()=>{
+      const [fresh,cls]=await Promise.all([DB.getStudents(true),DB.getClasses(true)]);
+      return cleanStudentCopies(fresh,cls);
+    }).then(n=>{
+      copyMessage=n?n+' salinan lama diarkibkan.':'';
+      if(n)DB.addLog('Arkib salinan murid',String(n));
+    }).catch(()=>{
+      copyMessage='Semakan tidak selesai. Semak sambungan dan muat semula halaman.';
+    }).finally(()=>{
+      checkedCopies=signature;
+      checkingCopies=false;
+      if(onPage('murid'))pageMurid(v);
+    });
+  }
   let list=students;
   if(!seesAllClasses()) list=list.filter(s=>s.kelasId===CURRENT.kelasId);
   if(MURID_FILTER.q) list=list.filter(s=>s.nama.toLowerCase().includes(MURID_FILTER.q.toLowerCase()));
   if(MURID_FILTER.kelasId) list=list.filter(s=>s.kelasId===MURID_FILTER.kelasId);
   if(MURID_FILTER.statusRMT) list=list.filter(s=>s.statusRMT===MURID_FILTER.statusRMT);
+  const validClasses=new Set(classes.map(c=>c.id));
+  const extra=new Set(studentGroups(list).flatMap(group=>
+    group.sort((a,b)=>Number(validClasses.has(b.kelasId))-Number(validClasses.has(a.kelasId))).slice(1)));
+  if(!showCopies)list=list.filter(s=>!extra.has(s));
   list.sort((a,b)=>a.nama.localeCompare(b.nama));
 
   const clsOpts=`<option value="">Semua kelas</option>`+sortCls(classes).map(c=>`<option value="${c.id}" ${MURID_FILTER.kelasId===c.id?'selected':''}>${esc(clsLabel(c))}</option>`).join('');
@@ -2443,6 +2468,9 @@ async function pageMurid(v){
         :`${isAdmin()?`<button class="btn" id="impBtn">Import CSV</button>`:''}
           <button class="btn btn-primary" id="addBtn">${IC.plus} Tambah Murid</button>`):''}
     </div>
+    ${isAdmin()&&copyMessage?'<p role="status">'+esc(copyMessage)+'</p>':''}
+    ${extra.size?`<p>${extra.size} rekod tambahan dengan MyKid dan nama yang sama. ${checkingCopies?'':'Semak sejarah dan kelas sebelum membuat perubahan.'}
+      <button id="toggleCopies" class="btn btn-sm">${showCopies?'Papar satu setiap murid':'Papar semua rekod'}</button></p>`:''}
     <div class="c8-toolbar no-print">
       <div class="field"><label>Cari nama</label><input id="f-q" value="${esc(MURID_FILTER.q)}" placeholder="Cari nama murid…"></div>
       <div class="field"><label>Kelas</label><select id="f-kelas">${clsOpts}</select></div>
@@ -2462,6 +2490,7 @@ async function pageMurid(v){
       : `<div class="tbl-wrap"><table class="data">
       <thead><tr><th>Bil</th><th>Nama Penuh</th><th>No. MyKid</th><th>Jantina</th><th>Kelas</th><th>Status RMT</th><th class="no-print">Tindakan</th></tr></thead>
       <tbody>${rows}</tbody></table></div>`}`;
+  if($('#toggleCopies'))$('#toggleCopies').onclick=()=>{showCopies=!showCopies;pageMurid(v);};
   if($('#addBtn2'))$('#addBtn2').onclick=()=>studentModal(null,classes,v);
   if($('#impBtn2'))$('#impBtn2').onclick=()=>importCSVModal(classes,v);
 
@@ -2488,6 +2517,47 @@ function sameStudentCopy(a,b){
     && nameKey(a)===nameKey(b) && a.tahun===b.tahun && a.statusRMT===b.statusRMT
     && (a.mula||'')===(b.mula||'') && (a.tamat||'')===(b.tamat||'');
 }
+function studentGroups(students){
+  const groups=new Map();
+  for(const s of students){
+    const id=kidKey(s);
+    if(!/^\d{12}$/.test(id)||/^(\d)\1+$/.test(id)||!studentText(s.nama))continue;
+    const key=JSON.stringify([id,studentText(s.nama),s.jantina,s.statusRMT]);
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(s);
+  }
+  return [...groups.values()].filter(g=>g.length>1);
+}
+async function cleanStudentCopies(students,classes){
+  const groups=studentGroups(students);
+  if(!groups.length)return 0;
+  const used=await studentHistory(),valid=new Set(classes.map(c=>c.id));
+  const jobs=[];
+  for(const group of groups){
+    const known=new Set(group.map(s=>s.kelasId).filter(id=>valid.has(id)));
+    const buckets=new Map();
+    for(const s of group){
+      const cls=known.size===1?[...known][0]:s.kelasId;
+      const key=JSON.stringify([cls,s.mula||'',s.tamat||'']);
+      if(!buckets.has(key))buckets.set(key,[]);
+      buckets.get(key).push(s);
+    }
+    for(const bucket of buckets.values()){
+      const score=s=>Number(valid.has(s.kelasId))*2+Number(used.has(s.id));
+      bucket.sort((a,b)=>score(b)-score(a)||a.id.localeCompare(b.id));
+      const [keep,...copies]=bucket;
+      for(const copy of copies){
+        if(!used.has(copy.id))jobs.push([keep,copy]);
+      }
+    }
+  }
+  let count=0;
+  for(let i=0;i<jobs.length;i+=6){
+    const results=await Promise.all(jobs.slice(i,i+6).map(pair=>archiveStudentCopy(...pair)));
+    count+=results.filter(Boolean).length;
+  }
+  return count;
+}
 async function studentHistory(){
   const used=new Set();
   function collect(doc){
@@ -2512,7 +2582,7 @@ async function archiveStudentCopy(keep,copy){
     return fbDB.runTransaction(async tx=>{
       const a=await tx.get(col.doc(keep.id)),b=await tx.get(col.doc(copy.id));
       if(!a.exists||!b.exists||a.data().duplicateOf||b.data().duplicateOf||
-        !sameStudentCopy(keep,a.data())||!sameStudentCopy(keep,b.data()))return false;
+        !sameStudentCopy(keep,a.data())||!sameStudentCopy(copy,b.data()))return false;
       tx.update(b.ref,{duplicateOf:keep.id});
       return true;
     });
