@@ -312,9 +312,9 @@ const DB = {
     DEMO.users=DEMO.users.filter(u=>u.id!==id); saveDemo(DEMO);
   },
   /* MURID */
-  async getStudents(){
-    if(USE_FIREBASE){const q=await fbDB.collection('students').get();return q.docs.map(d=>({id:d.id,...d.data()}));}
-    return [...DEMO.students];
+  async getStudents(fresh=false){
+    if(USE_FIREBASE){const q=await fbDB.collection('students').get(fresh?{source:'server'}:{});return q.docs.map(d=>({id:d.id,...d.data()})).filter(s=>!s.duplicateOf);}
+    return DEMO.students.filter(s=>!s.duplicateOf);
   },
   async saveStudent(o){
     if(USE_FIREBASE){ if(o.id){const {id,...r}=o;await fbDB.collection('students').doc(id).set(r,{merge:true});}
@@ -2438,6 +2438,7 @@ async function pageMurid(v){
       <div class="htxt"><h2>Maklumat Murid</h2>
         <div class="sub">${list.length} murid RMT ${MURID_FILTER.statusRMT||'aktif'}</div></div>
       <div class="spacer"></div>
+      ${kad&&isAdmin()&&list.length?'<button class="btn btn-sm" id="impBtn">Import CSV</button>':''}
       ${bolehTambahMurid()?(kad?`<button class="fab-add" id="addBtn" title="Tambah murid">${IC.plus}</button>`
         :`${isAdmin()?`<button class="btn" id="impBtn">Import CSV</button>`:''}
           <button class="btn btn-primary" id="addBtn">${IC.plus} Tambah Murid</button>`):''}
@@ -2472,6 +2473,87 @@ async function pageMurid(v){
   $$('[data-edit]').forEach(b=>b.onclick=()=>studentModal(students.find(s=>s.id===b.dataset.edit),classes,v));
   $$('[data-del]').forEach(b=>b.onclick=async()=>{
     if(await confirmDialog('Padam murid ini?')){await DB.delStudent(b.dataset.del);DB.addLog('Padam murid',b.dataset.del);toast('Murid dipadam','ok');pageMurid(v);}});
+}
+
+// Semak seluruh sekolah, termasuk murid tidak aktif.
+const studentText=x=>String(x??'').trim().replace(/\s+/g,' ').toUpperCase();
+const kidKey=s=>studentText(s.mykid).replace(/[-\s]/g,'');
+const nameKey=s=>JSON.stringify([studentText(s.nama),s.kelasId,s.jantina]);
+function studentMatch(a,b){
+  const x=kidKey(a),y=kidKey(b);
+  return x&&y ? x===y : nameKey(a)===nameKey(b);
+}
+function sameStudentCopy(a,b){
+  return /^\d{12}$/.test(kidKey(a)) && kidKey(a)===kidKey(b)
+    && nameKey(a)===nameKey(b) && a.tahun===b.tahun && a.statusRMT===b.statusRMT
+    && (a.mula||'')===(b.mula||'') && (a.tamat||'')===(b.tamat||'');
+}
+async function studentHistory(){
+  const used=new Set();
+  function collect(doc){
+    for(const [id,data] of Object.entries(doc.records||doc.students||{})){
+      if(data && Object.keys(data).length) used.add(id);
+    }
+  }
+  if(USE_FIREBASE){
+    for(const coll of ['attendance','fizikal','akademik','rosters']){
+      const snap=await fbDB.collection(coll).get({source:'server'});
+      snap.forEach(d=>collect(d.data()));
+    }
+  }else{
+    for(const group of [DEMO.attendance,DEMO.forms,DEMO.rosters]) Object.values(group||{}).forEach(collect);
+  }
+  return used;
+}
+// Arkib boleh dipulihkan. Jangan ubah ID yang dirujuk dalam laporan.
+async function archiveStudentCopy(keep,copy){
+  if(USE_FIREBASE){
+    const col=fbDB.collection('students');
+    return fbDB.runTransaction(async tx=>{
+      const a=await tx.get(col.doc(keep.id)),b=await tx.get(col.doc(copy.id));
+      if(!a.exists||!b.exists||a.data().duplicateOf||b.data().duplicateOf||
+        !sameStudentCopy(keep,a.data())||!sameStudentCopy(keep,b.data()))return false;
+      tx.update(b.ref,{duplicateOf:keep.id});
+      return true;
+    });
+  }
+  copy.duplicateOf=keep.id;
+  saveDemo(DEMO);
+  return true;
+}
+function withStudentLock(fn){
+  return navigator.locks ? navigator.locks.request('ermts-students',fn) : fn();
+}
+async function importStudents(rows){
+  const students=await DB.getStudents(true);
+  let added=0,skipped=0,archived=0,review=0,used;
+  const checked=new Set();
+  for(const row of rows){
+    const matches=students.filter(s=>studentMatch(s,row));
+    if(!matches.length){
+      await DB.saveStudent(row);
+      students.push(row);
+      added++;
+      continue;
+    }
+    skipped++;
+    const key=kidKey(row);
+    if(!key||matches.some(s=>kidKey(s)!==key||nameKey(s)!==nameKey(row))){
+      review++;
+      continue;
+    }
+    if(matches.length<2||checked.has(key))continue;
+    checked.add(key);
+    if(!matches.every(s=>sameStudentCopy(matches[0],s))){review++;continue;}
+    used??=await studentHistory();
+    const keep=matches.find(s=>used.has(s.id))||matches[0];
+    for(const copy of matches){
+      if(copy===keep)continue;
+      if(used.has(copy.id)||!await archiveStudentCopy(keep,copy))review++;
+      else archived++;
+    }
+  }
+  return {added,skipped,archived,review};
 }
 
 function studentModal(s,classes,v){
@@ -2525,7 +2607,18 @@ function studentModal(s,classes,v){
       tahun:+$('#m-thn').value,kelasId:kunciKelas?CURRENT.kelasId:$('#m-kelas').value,
       statusRMT:$('#m-status').value,mula,tamat};
     if(!bolehUrusMurid(obj)){toast('Anda hanya boleh mengurus murid kelas sendiri.','err');return;}
-    await DB.saveStudent(obj); DB.addLog(isEdit?'Edit murid':'Tambah murid',obj.nama); closeModal(); toast('Murid disimpan','ok'); pageMurid(v);
+    const button=$('#m-save');
+    if(button.disabled)return;
+    button.disabled=true;
+    try{
+      const saved=await withStudentLock(async()=>{
+        if((await DB.getStudents(true)).some(other=>other.id!==obj.id&&studentMatch(other,obj)))return false;
+        await DB.saveStudent(obj);
+        return true;
+      });
+      if(!saved){toast('Murid mungkin sudah wujud. Semak MyKid atau edit rekod asal.','err');return;}
+    }finally{button.disabled=false;}
+    DB.addLog(isEdit?'Edit murid':'Tambah murid',obj.nama); closeModal(); toast('Murid disimpan','ok'); pageMurid(v);
   };
 }
 
@@ -2539,6 +2632,7 @@ function importCSVModal(classes,v){
         jantina = L atau P · kelas = padanan "Tahun X Nama" (cth: Tahun 1 Amanah)<br>
         <b>mula/tamat</b> (pilihan, format YYYY-MM-DD) — isi hanya jika murid masuk atau
         berpindah pertengahan tahun. Biarkan kosong untuk murid sepanjang tahun.</p>
+      <p>MyKid yang sama akan dilangkau. Jika MyKid kosong, nama, kelas dan jantina akan disemak. Salinan lama yang sepadan dengan fail dan tiada sejarah akan diarkibkan jika MyKid 12 digit sama. Rekod asal dikekalkan.</p>
       <button class="btn btn-sm" id="csv-dl" style="margin-bottom:14px">⬇ Muat turun template CSV</button>
       <div class="field"><label>Pilih fail CSV</label><input type="file" id="csv-file" accept=".csv"></div>
       <textarea id="csv-text" rows="6" placeholder="Atau tampal teks CSV di sini…"></textarea>
@@ -2551,11 +2645,14 @@ function importCSVModal(classes,v){
   $('#csv-go').onclick=async()=>{
     const txt=$('#csv-text').value.trim(); if(!txt){toast('Tiada data CSV','err');return;}
     const lines=txt.split(/\r?\n/).filter(Boolean);
-    const head=lines.shift().split(',').map(h=>h.trim().toLowerCase());
+    const head=lines.shift().split(',').map(h=>h.trim().replace(/^"|"$/g,'').toLowerCase());
     const idx=n=>head.indexOf(n);
-    let ok=0;
+    if(!head.includes('nama')||!head.includes('kelas')){toast('Tajuk nama dan kelas diperlukan.','err');return;}
+    const rows=[];
+    let invalid=0;
     for(const ln of lines){
-      const p=ln.split(',');
+      const p=ln.split(',').map(x=>x.trim().replace(/^"(.*)"$/,'$1'));
+      if(p.length>head.length){invalid++;continue;}
       const nama=(p[idx('nama')]||'').trim(); if(!nama)continue;
       const tahun=+(p[idx('tahun')]||1); const kelasName=(p[idx('kelas')]||'').trim().toLowerCase();
       let cls=classes.find(c=>clsLabel(c).toLowerCase()===kelasName)
@@ -2563,12 +2660,26 @@ function importCSVModal(classes,v){
             ||classes.find(c=>!c.tahun&&c.nama.toLowerCase()===kelasName);
       const cMula=idx('mula')>=0?(p[idx('mula')]||'').trim():'';
       const cTamat=idx('tamat')>=0?(p[idx('tamat')]||'').trim():'';
-      await DB.saveStudent({mula:cMula,tamat:cTamat,nama,mykid:(p[idx('mykid')]||'').trim(),
+      if(!cls){invalid++;continue;}
+      rows.push({mula:cMula,tamat:cTamat,nama,mykid:(p[idx('mykid')]||'').trim(),
         jantina:((p[idx('jantina')]||'L').trim().toUpperCase().startsWith('P'))?'P':'L',
-        tahun,kelasId:cls?cls.id:(classes[0]?.id||''),statusRMT:'Aktif'});
-      ok++;
+        tahun:cls.tahun||tahun,kelasId:cls.id,statusRMT:'Aktif'});
     }
-    DB.addLog('Import CSV',ok+' murid'); closeModal(); toast(ok+' murid diimport','ok'); pageMurid(v);
+    const button=$('#csv-go');
+    if(button.disabled)return;
+    button.disabled=true;
+    button.textContent='Mengimport…';
+    try{
+      const {added,skipped,archived,review}=await withStudentLock(()=>importStudents(rows));
+      const summary=added+' murid baharu. '+skipped+' baris sedia ada dilangkau. '+archived+' salinan lama diarkibkan.'
+        +(invalid?' '+invalid+' baris tidak sah atau kelas tidak dijumpai.':'')
+        +(review?' '+review+' padanan perlu disemak. Semak MyKid, kelas dan rekod lama.':'');
+      DB.addLog('Import CSV',summary);
+      if(button.isConnected){
+        openModal('<div class="modal-head"><h3>Hasil import</h3></div><div class="modal-body">'+esc(summary)+'</div><div class="modal-foot"><button class="btn btn-primary" onclick="closeModal()">Tutup</button></div>');
+      }else toast(summary,'ok');
+      pageMurid(v);
+    }finally{button.disabled=false;button.textContent='Import';}
   };
 }
 
