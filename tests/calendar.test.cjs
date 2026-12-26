@@ -35,3 +35,27 @@ test('empty weekend configuration and leap dates',()=>{
   assert.equal(c.validCalendarDate('2028-02-29'),true);
   for(const date of ['2026-02-29','2026-13-01','2026-04-31','2026-1-01','invalid'])assert.equal(c.validCalendarDate(date),false,date);
 });
+const takwim=fs.readFileSync(require('node:path').join(__dirname,'../js/takwim.js'),'utf8');
+function kpm(){
+  const c=vm.createContext({window:{},TENANT:'skbelukar'});
+  vm.runInContext(takwim+source.slice(source.indexOf('const KPM_KALENDAR'),source.indexOf('const MONTHS')),c);
+  return c;
+}
+test('2027 KPM term boundaries, festivals and unique holiday dates',()=>{
+  const k=kpm(),holidays=k.schoolHolidays([{date:'2027-03-05',nama:'Manual'}]);
+  assert.equal(holidays.length,new Set(holidays.map(h=>h.date)).size);
+  const c=calendar({restDays:[5,6],holidays});
+  assert.equal(c.holidayName(2027,2,5),'Manual');
+  assert.equal(c.schoolDays(2027,0)[0],4);
+  assert.equal(c.schoolDays(2027,11).at(-1),2);
+  for(const [m,d] of [[2,14],[4,19],[5,5],[8,4],[9,27]])assert.equal(c.isHoliday(2027,m,d),true);
+  for(const [m,d] of [[2,15],[5,6],[8,5]])assert.ok(c.schoolDays(2027,m).includes(d));
+  c.APP_CFG.replacementDays['2027-03-14']={nama:'Ganti'};
+  assert.ok(c.schoolDays(2027,2).includes(14));
+  k.TENANT='other';
+  assert.equal(k.schoolHolidays([]).length,0);
+  const b=calendar({holidays:k.binaCutiKPM(2027,'B',true,'Sarawak')});
+  assert.equal(b.isHoliday(2027,9,27),false);
+  assert.equal(b.isHoliday(2027,9,28),true);
+  assert.equal(b.schoolDays(2027,11).at(-1),3);
+});

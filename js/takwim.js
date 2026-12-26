@@ -17,6 +17,39 @@
    menambahnya secara manual.
    ========================================================= */
 window.KPM_KALENDAR = {
+  // KPM, Kalendar Akademik Tahun 2027, Lampiran A–C
+  // https://www.moe.gov.my/storage/files/shares/Takwim/Takwim%20Persekolahan/Kalendar%20Akademik%20Tahun%202027.pdf
+  2027:{
+    A:[
+      ['2027-01-01','2027-01-03','Cuti sebelum sesi 2027'],
+      ['2027-02-06','2027-02-11','Tahun Baharu Cina'],
+      ['2027-03-05','2027-03-13','Cuti Penggal 1'],
+      ['2027-03-14','2027-03-14','Cuti Tambahan Hari Raya Puasa'],
+      ['2027-05-16','2027-05-19','Hari Raya Korban'],
+      ['2027-05-20','2027-05-20','Hari Wesak'],
+      ['2027-05-21','2027-06-05','Cuti Pertengahan Tahun'],
+      ['2027-08-27','2027-09-04','Cuti Penggal 2'],
+      ['2027-10-27','2027-10-28','Deepavali'],
+      ['2027-12-03','2027-12-31','Cuti Akhir Persekolahan']
+    ],
+    B:[
+      ['2027-01-01','2027-01-03','Cuti sebelum sesi 2027'],
+      ['2027-02-05','2027-02-12','Tahun Baharu Cina'],
+      ['2027-03-06','2027-03-14','Cuti Penggal 1'],
+      ['2027-05-17','2027-05-19','Hari Raya Korban'],
+      ['2027-05-20','2027-05-21','Hari Wesak'],
+      ['2027-05-22','2027-06-06','Cuti Pertengahan Tahun'],
+      ['2027-08-28','2027-09-05','Cuti Penggal 2'],
+      ['2027-10-27','2027-10-29','Deepavali'],
+      ['2027-12-04','2027-12-31','Cuti Akhir Persekolahan']
+    ],
+    umum:[
+      ['2027-05-01','Hari Pekerja'],
+      ['2027-08-31','Hari Kebangsaan'],
+      ['2027-09-16','Hari Malaysia'],
+      ['2027-12-25','Hari Krismas']
+    ]
+  },
   2026:{
     A:[ /* Kedah, Kelantan, Terengganu */
       ['2026-01-01','2026-01-10','Cuti Akhir Persekolahan 2025'],

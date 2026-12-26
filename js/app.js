@@ -88,12 +88,20 @@ function julatTarikh(mula,akhir,nama){
   }
   return out;
 }
-function binaCutiKPM(tahun,kump,termasukUmum){
+function binaCutiKPM(tahun,kump,termasukUmum,negeri=''){
   const k=KPM_KALENDAR[tahun]; if(!k)return [];
   let out=[];
   (k[kump]||[]).forEach(([a,b,n])=>{out=out.concat(julatTarikh(a,b,n));});
   if(termasukUmum) (k.umum||[]).forEach(([t,n])=>out.push({date:t,nama:n}));
-  return out;
+  if(+tahun===2027&&kump==='B'&&/^sarawak$/i.test(negeri.trim())){
+    out=out.filter(h=>!['2027-10-27','2027-10-29'].includes(h.date));
+  }
+  return [...new Map(out.map(h=>[h.date,h])).values()];
+}
+function schoolHolidays(saved){
+  if(TENANT!=='skbelukar')return saved;
+  const dates=new Set(saved.map(h=>h.date));
+  return saved.concat(binaCutiKPM(2027,'A',true).filter(h=>!dates.has(h.date)).map(h=>({...h,kpm:true})));
 }
 
 const MONTHS = ['Januari','Februari','Mac','April','Mei','Jun','Julai','Ogos','September','Oktober','November','Disember'];
@@ -475,8 +483,8 @@ const DB = {
   },
   /* CUTI / KELEPASAN AM */
   async listHolidays(){
-    if(USE_FIREBASE){const q=await fbDB.collection('holidays').get();return q.docs.map(d=>({id:d.id,...d.data()}));}
-    return [...(DEMO.holidays||[])];
+    if(USE_FIREBASE){const q=await fbDB.collection('holidays').get();return schoolHolidays(q.docs.map(d=>({id:d.id,...d.data()})));}
+    return schoolHolidays([...(DEMO.holidays||[])]);
   },
   async addHolidaysBulk(list){
     if(!list.length)return 0;
@@ -520,7 +528,7 @@ let APP_CFG={restDays:[0,6],holidays:[],replacementDays:{}};
 async function loadConfig(){
   try{
     const s=await DB.getSchool();
-    APP_CFG.restDays = Array.isArray(s.restDays)? s.restDays : [0,6];
+    APP_CFG.restDays = Array.isArray(s.restDays)? s.restDays : (TENANT==="skbelukar"?[5,6]:[0,6]);
     APP_CFG.replacementDays = s.replacementDays || {};
     APP_CFG.sesi = s.sesi || new Date().getFullYear();
     if(s.nama){ simpanNamaSekolah(s.nama); terapkanIdentiti(); }
@@ -871,7 +879,7 @@ async function route(){
     // Muat tetapan terkini apabila guru beralih menu selepas admin mengubah kalendar.
     const [school,holidays]=await Promise.all([DB.getSchool(),DB.listHolidays()]);
     if(version!==routeVersion)return;
-    APP_CFG.restDays=Array.isArray(school.restDays)?school.restDays:[0,6];
+    APP_CFG.restDays=Array.isArray(school.restDays)?school.restDays:(TENANT==="skbelukar"?[5,6]:[0,6]);
     APP_CFG.replacementDays=school.replacementDays||{};APP_CFG.holidays=holidays;
     await ({dashboard:pageDashboard,kehadiran:pageKehadiran,murid:pageMurid,
       kelas:pageKelas,guru:pageGuru,gantian:pageGantian,kalendar:pageKalendar,borang:pageBorang,rumusan:pageRumusan,imbas:pageImbas,tetapan:pageTetapan}[page]||pageDashboard)(v);
@@ -950,7 +958,7 @@ async function pageDashboard(v){
     </div>
 
     <h3 class="sect">Tindakan Pantas</h3>
-    <div class="qa-grid">
+    <div class="qa-grid quick-actions">
       <button class="qa" data-goto="kehadiran">${IC.check}<span>Tanda Kehadiran</span></button>
       <button class="qa" data-goto="imbas">${IC.qr}<span>Imbas QR</span></button>
       <button class="qa" data-goto="rumusan">${IC.chart}<span>Rumusan</span></button>
@@ -2425,7 +2433,7 @@ async function pageMurid(v){
   }
   let list=students;
   if(!seesAllClasses()) list=list.filter(s=>s.kelasId===CURRENT.kelasId);
-  if(MURID_FILTER.q) list=list.filter(s=>s.nama.toLowerCase().includes(MURID_FILTER.q.toLowerCase()));
+  if(MURID_FILTER.q) list=list.filter(s=>s.nama.toLowerCase().includes(MURID_FILTER.q.trim().toLowerCase())||kidKey(s).includes(studentText(MURID_FILTER.q).replace(/[-\s]/g,"")));
   if(MURID_FILTER.kelasId) list=list.filter(s=>s.kelasId===MURID_FILTER.kelasId);
   if(MURID_FILTER.statusRMT) list=list.filter(s=>s.statusRMT===MURID_FILTER.statusRMT);
   const validClasses=new Set(classes.map(c=>c.id));
@@ -2461,7 +2469,7 @@ async function pageMurid(v){
   v.innerHTML=`
     <div class="page-head">
       <div class="htxt"><h2>Maklumat Murid</h2>
-        <div class="sub">${list.length} murid RMT ${MURID_FILTER.statusRMT||'aktif'}</div></div>
+        <div class="sub">${list.length} murid RMT · ${MURID_FILTER.statusRMT||'Semua status'}</div></div>
       <div class="spacer"></div>
       ${kad&&isAdmin()&&list.length?'<button class="btn btn-sm" id="impBtn">Import CSV</button>':''}
       ${bolehTambahMurid()?(kad?`<button class="fab-add" id="addBtn" title="Tambah murid">${IC.plus}</button>`
@@ -2471,8 +2479,8 @@ async function pageMurid(v){
     ${isAdmin()&&copyMessage?'<p role="status">'+esc(copyMessage)+'</p>':''}
     ${extra.size?`<p>${extra.size} rekod tambahan dengan MyKid dan nama yang sama. ${checkingCopies?'':'Semak sejarah dan kelas sebelum membuat perubahan.'}
       <button id="toggleCopies" class="btn btn-sm">${showCopies?'Papar satu setiap murid':'Papar semua rekod'}</button></p>`:''}
-    <div class="c8-toolbar no-print">
-      <div class="field"><label>Cari nama</label><input id="f-q" value="${esc(MURID_FILTER.q)}" placeholder="Cari nama murid…"></div>
+    <div class="c8-toolbar no-print roster-tools">
+      <div class="field"><label for="f-q">Cari nama atau MyKid</label><input id="f-q" value="${esc(MURID_FILTER.q)}" placeholder="Taip nama atau nombor MyKid…"></div>
       <div class="field"><label>Kelas</label><select id="f-kelas">${clsOpts}</select></div>
       <div class="field"><label>Status RMT</label><select id="f-status">
         <option value="">Semua</option>
@@ -2487,14 +2495,19 @@ async function pageMurid(v){
              'Tambah murid satu per satu, atau import senarai melalui fail CSV.',
              (bolehTambahMurid()?`<button class="btn btn-primary" id="addBtn2">Tambah Murid</button>
                 ${isAdmin()?`<button class="btn btn-ghost" id="impBtn2">Import CSV</button>`:''}`:'')))
-      : `<div class="tbl-wrap"><table class="data">
+      : `<div class="tbl-wrap roster-table"><table class="data">
       <thead><tr><th>Bil</th><th>Nama Penuh</th><th>No. MyKid</th><th>Jantina</th><th>Kelas</th><th>Status RMT</th><th class="no-print">Tindakan</th></tr></thead>
       <tbody>${rows}</tbody></table></div>`}`;
   if($('#toggleCopies'))$('#toggleCopies').onclick=()=>{showCopies=!showCopies;pageMurid(v);};
   if($('#addBtn2'))$('#addBtn2').onclick=()=>studentModal(null,classes,v);
   if($('#impBtn2'))$('#impBtn2').onclick=()=>importCSVModal(classes,v);
 
-  $('#f-q').oninput=e=>{MURID_FILTER.q=e.target.value;pageMurid(v);};
+  $('#f-q').oninput=async e=>{
+    const field=e.target,q=field.value,pos=field.selectionStart;
+    MURID_FILTER.q=q;
+    await pageMurid(v);
+    if(onPage('murid')&&MURID_FILTER.q===q&&$('#f-q')){$('#f-q').focus({preventScroll:true});$('#f-q').setSelectionRange(pos,pos);}
+  };
   $('#f-kelas').onchange=e=>{MURID_FILTER.kelasId=e.target.value;pageMurid(v);};
   $('#f-status').onchange=e=>{MURID_FILTER.statusRMT=e.target.value;pageMurid(v);};
   if($('#addBtn'))$('#addBtn').onclick=()=>studentModal(null,classes,v);
@@ -3125,10 +3138,12 @@ async function pageGantian(v){
   });
 }
 
+let calendarMonth=new Date().getFullYear()===2027?new Date().getMonth():0;
 async function pageKalendar(v){
   const s=await DB.getSchool();
-  let rest = Array.isArray(s.restDays) ? [...s.restDays] : [0,6];
+  let rest = Array.isArray(s.restDays) ? [...s.restDays] : (TENANT==="skbelukar"?[5,6]:[0,6]);
   const holidays=(await DB.listHolidays()).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+  APP_CFG.holidays=holidays;
   const dnames=['Ahad','Isnin','Selasa','Rabu','Khamis','Jumaat','Sabtu'];
   const sorted=[...rest].sort((a,b)=>a-b);
   const preset = JSON.stringify(sorted)===JSON.stringify([5,6]) ? 'A'
@@ -3140,7 +3155,7 @@ async function pageKalendar(v){
       <span>${n}</span></label>`).join('');
 
   const holRows=holidays.map(h=>`<tr><td>${esc(h.date)}</td><td>${esc(h.nama)}</td>
-      <td class="no-print"><button class="btn btn-sm btn-danger" data-del="${h.id}">Padam</button></td></tr>`).join('')
+      <td class="no-print">${h.kpm?'<span class="badge ok">KPM</span>':`<button class="btn btn-sm btn-danger" data-del="${h.id}">Padam</button>`}</td></tr>`).join('')
       || `<tr><td colspan="3" style="color:var(--muted);padding:14px">Belum ada cuti direkod.</td></tr>`;
 
   if(!onPage('kalendar'))return; // halaman lain sudah dibuka — jangan tindih
@@ -3148,6 +3163,12 @@ async function pageKalendar(v){
   v.innerHTML=`
     <div class="page-head"><h2>Hari Persekolahan &amp; Cuti</h2><a class="btn btn-primary" href="#gantian">Sekolah Ganti</a></div>
 
+    <section class="term-panel">
+      <div class="term-title"><div><small>${TENANT==='skbelukar'?'Kumpulan A · KPM 2027 aktif':'Kalendar sekolah'}</small><h3 id="monthTitle"></h3></div>
+      <div class="month-controls"><button class="btn" id="prevMonth" aria-label="Bulan sebelumnya">‹</button><select id="pickMonth" aria-label="Bulan 2027">${MONTHS.map((n,i)=>`<option value="${i}">${n} 2027</option>`).join('')}</select><button class="btn" id="nextMonth" aria-label="Bulan seterusnya">›</button></div></div>
+      <div class="term-body"><div id="monthGrid"></div><div id="monthEvents"></div></div>
+    </section>
+    <div class="calendar-layout">
     <div class="card" style="max-width:640px;margin-bottom:16px">
       <h3 style="margin:0 0 4px">Hari cuti mingguan</h3>
       <p style="color:var(--muted);font-size:13px;margin:0 0 14px">
@@ -3169,7 +3190,7 @@ async function pageKalendar(v){
         tak perlu taip satu-satu. Tarikh yang sudah wujud akan dilangkau.</p>
       <div class="grid-2">
         <div class="field"><label>Tahun kalendar</label>
-          <select id="kk-tahun">${Object.keys(KPM_KALENDAR).sort().map(t=>`<option>${t}</option>`).join('')}</select></div>
+          <select id="kk-tahun">${Object.keys(KPM_KALENDAR).sort().reverse().map(t=>`<option>${t}</option>`).join('')}</select></div>
         <div class="field"><label>Kumpulan</label>
           <select id="kk-kump">
             <option value="A" ${preset==='A'?'selected':''}>Kumpulan A — Kedah, Kelantan, Terengganu</option>
@@ -3182,10 +3203,9 @@ async function pageKalendar(v){
           (Hari Pekerja, Hari Kebangsaan, Hari Malaysia, Krismas)</span></label>
       <button class="btn btn-primary" id="kk-load">Muat Kalendar KPM</button>
       <p style="color:var(--muted);font-size:12px;margin:12px 0 0;line-height:1.55">
-        <b>Nota:</b> cuti berasaskan kalendar Islam (Awal Muharram, Maulidur Rasul, Aidiladha)
+        <b>Nota:</b> cuti lain seperti Awal Muharram, Maulidur Rasul
         dan cuti negeri (cth: Hari Keputeraan Sultan) <b>tidak</b> termasuk —
-        sila tambah secara manual di bawah. Sekolah di <b>Sarawak</b>: Deepavali ialah
-        9 November (bukan 10 November) — sila laraskan.</p>
+        sila tambah secara manual di bawah. Untuk 2027, cuti Deepavali Sarawak mengikut negeri dalam profil sekolah.</p>
     </div>
 
     <div class="card" style="max-width:640px">
@@ -3198,7 +3218,35 @@ async function pageKalendar(v){
       <div class="tbl-wrap" style="margin-top:14px"><table class="data">
         <thead><tr><th>Tarikh</th><th>Nama</th><th class="no-print">Tindakan</th></tr></thead>
         <tbody id="k-hol">${holRows}</tbody></table></div>
-    </div>`;
+    </div></div>`;
+  const pick=$('#pickMonth');
+  pick.value=String(calendarMonth);
+  function drawMonth(){
+    const m=calendarMonth=+pick.value;
+    $('#prevMonth').disabled=m===0;$('#nextMonth').disabled=m===11;
+    const cells=['Ahd','Isn','Sel','Rab','Kha','Jum','Sab'].map(n=>'<b>'+n+'</b>');
+    const events=[];
+    let total=0;
+    for(let i=0;i<new Date(2027,m,1).getDay();i++)cells.push('<span></span>');
+    for(let d=1;d<=daysInMonth(2027,m);d++){
+      const g=replacementDay(2027,m,d),name=holidayName(2027,m,d);
+      const kind=g?'makeup':name?'holiday':isWeekend(2027,m,d)?'rest':'school';
+      if(g||kind==='school')total++;
+      cells.push(`<span class="${kind}" title="${esc(name||(kind==='rest'?'Cuti mingguan':'Hari sekolah'))}">${d}</span>`);
+      if(name){
+        const last=events[events.length-1];
+        if(last&&last.name===name&&last.end===d-1)last.end=d;
+        else events.push({name,start:d,end:d});
+      }
+    }
+    $('#monthTitle').textContent=total+' hari persekolahan';
+    $('#monthGrid').innerHTML=cells.join('');
+    $('#monthEvents').innerHTML='<strong>Cuti dan sekolah ganti</strong>'+ (events.map(e=>`<p><b>${e.start}${e.start===e.end?'':'–'+e.end} ${MONTHS[m]}</b>${esc(e.name)}</p>`).join('')||'<p>Tiada cuti khas direkodkan.</p>')+'<small>Hari kelabu ialah cuti mingguan.</small>';
+  }
+  pick.onchange=drawMonth;
+  $('#prevMonth').onclick=()=>{pick.value=String(calendarMonth-1);drawMonth();};
+  $('#nextMonth').onclick=()=>{pick.value=String(calendarMonth+1);drawMonth();};
+  drawMonth();
 
   const readRest=()=>[...document.querySelectorAll('.rd:checked')].map(c=>+c.value);
   $('#k-preset').onchange=e=>{ const map={A:[5,6],B:[0,6]}; const sel=map[e.target.value];
@@ -3209,7 +3257,8 @@ async function pageKalendar(v){
     toast('Hari persekolahan disimpan','ok'); };
   if($('#kk-load')) $('#kk-load').onclick=async()=>{
     const tahun=+$('#kk-tahun').value, kump=$('#kk-kump').value, umum=$('#kk-umum').checked;
-    const senarai=binaCutiKPM(tahun,kump,umum);
+    const senarai=binaCutiKPM(tahun,kump,umum,s.negeri||'');
+    if(TENANT==='skbelukar'&&tahun===2027&&kump!=='A'){toast('Kumpulan A sudah aktif untuk SK Belukar.','info');return;}
     if(!senarai.length){toast('Kalendar tahun ini belum tersedia.','err');return;}
     const sedia=new Set((await DB.listHolidays()).map(h=>h.date));
     const baru=senarai.filter(x=>!sedia.has(x.date));
