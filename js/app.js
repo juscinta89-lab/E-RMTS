@@ -1730,33 +1730,34 @@ async function computeJantina(){
       });
     }
   }
-  const rows=[]; const T={bl:0,bp:0,hl:0,xl:0,hp:0,xp:0};
-  for(let thn=1;thn<=6;thn++){
-    const g={bl:0,bp:0,hl:0,xl:0,hp:0,xp:0};
+  const rows=[]; const T={bl:0,bp:0,hl:0,xl:0,hp:0,xp:0,bu:0,hu:0,xu:0};
+  for(const thn of [1,2,3,4,5,6,0]){
+    if(!thn&&!ctx.act.some(st=>st.tahun===0))continue;
+    const g={bl:0,bp:0,hl:0,xl:0,hp:0,xp:0,bu:0,hu:0,xu:0};
     ctx.act.filter(st=>st.tahun===thn).forEach(st=>{
       const t=tally[st.id]||{h:0,x:0};
       if(st.jantina==='P'){g.bp++;g.hp+=t.h;g.xp+=t.x;}
-      else{g.bl++;g.hl+=t.h;g.xl+=t.x;}
+      else if(st.jantina==='L'){g.bl++;g.hl+=t.h;g.xl+=t.x;}else{g.bu++;g.hu+=t.h;g.xu+=t.x;}
     });
     Object.keys(T).forEach(k=>T[k]+=g[k]);
     const pct=(h,x)=>(h+x)?+(h/(h+x)*100).toFixed(1):null;
-    rows.push({thn,...g,pl:pct(g.hl,g.xl),pp:pct(g.hp,g.xp),pj:pct(g.hl+g.hp,g.xl+g.xp)});
+    rows.push({thn,...g,pl:pct(g.hl,g.xl),pp:pct(g.hp,g.xp),pj:pct(g.hl+g.hp+g.hu,g.xl+g.xp+g.xu)});
   }
   const pct=(h,x)=>(h+x)?+(h/(h+x)*100).toFixed(1):null;
-  return {rows,total:{...T,pl:pct(T.hl,T.xl),pp:pct(T.hp,T.xp),pj:pct(T.hl+T.hp,T.xl+T.xp)},
+  return {rows,total:{...T,pl:pct(T.hl,T.xl),pp:pct(T.hp,T.xp),pj:pct(T.hl+T.hp+T.hu,T.xl+T.xp+T.xu)},
     label: month===-1?`TAHUN ${year} (JAN–DIS)`:`${MONTHS[month].toUpperCase()} ${year}`};
 }
 function jantinaTableHTML(d){
   const f=v=>v==null?'—':v+'%';
-  const tr=d.rows.map(r=>`<tr><td><b>TAHUN ${r.thn}</b></td>
-    <td>${r.bl}</td><td>${r.bp}</td><td>${r.bl+r.bp}</td>
+  const tr=d.rows.map(r=>`<tr><td><b>${r.thn?'TAHUN '+r.thn:'PPKI'}</b></td>
+    <td>${r.bl}</td><td>${r.bp}</td><td>${r.bu}</td><td>${r.bl+r.bp+r.bu}</td>
     <td>${f(r.pl)}</td><td>${f(r.pp)}</td><td><b>${f(r.pj)}</b></td></tr>`).join('');
   const t=d.total;
   return `<table class="c8" id="r-table"><thead>
-    <tr><th rowspan="2">DARJAH</th><th colspan="3">BILANGAN MURID RMT</th><th colspan="3">% KEHADIRAN</th></tr>
-    <tr><th>LELAKI</th><th>PEREMPUAN</th><th>JUMLAH</th><th>LELAKI</th><th>PEREMPUAN</th><th>JUMLAH</th></tr></thead>
+    <tr><th rowspan="2">DARJAH</th><th colspan="4">BILANGAN MURID RMT</th><th colspan="3">% KEHADIRAN</th></tr>
+    <tr><th>LELAKI</th><th>PEREMPUAN</th><th>BELUM DIISI</th><th>JUMLAH</th><th>LELAKI</th><th>PEREMPUAN</th><th>JUMLAH</th></tr></thead>
     <tbody>${tr}</tbody>
-    <tfoot><tr><td>JUMLAH</td><td>${t.bl}</td><td>${t.bp}</td><td>${t.bl+t.bp}</td>
+    <tfoot><tr><td>JUMLAH</td><td>${t.bl}</td><td>${t.bp}</td><td>${t.bu}</td><td>${t.bl+t.bp+t.bu}</td>
       <td>${f(t.pl)}</td><td>${f(t.pp)}</td><td>${f(t.pj)}</td></tr></tfoot></table>`;
 }
 
@@ -2430,7 +2431,85 @@ function recalcFooter(){
 /* ---------------------------------------------------------
    9. HALAMAN: Maklumat Murid
 --------------------------------------------------------- */
-let MURID_FILTER={q:'',kelasId:'',statusRMT:''};
+function rosterPlan(rows,students,classes,makeId,used){
+  if(rows.length!==186||new Set(rows.map(kidKey)).size!==186||
+     rows.some(r=>!r.nama||!/^\d{12}$/.test(r.mykid)||!/^([2-6] (ILTIZAM|INSPIRASI|INOVASI)|PPKI)$/.test(r.kelas)))throw Error('Senarai tidak lengkap.');
+  const created=[],updates=[],keep=new Set(),lookup=new Map();
+  let added=0,unknown=0;
+  for(const r of rows){
+    if(!lookup.has(r.kelas)){
+      const options=classes.filter(c=>{
+        const name=studentText(c.nama).replace(/^TAHUN /,'');
+        return r.kelas==='PPKI'?name==='PPKI':name===r.kelas||c.tahun+' '+name===r.kelas;
+      });
+      if(options.length>1)throw Error('Lebih satu kelas sepadan dengan '+r.kelas+'. Semak kelas terlebih dahulu.');
+      const cls=options[0]||{id:makeId('classes'),nama:r.kelas.replace(/^\d /,''),tahun:parseInt(r.kelas)||0,guruId:null};
+      if(!options.length)created.push(cls);
+      lookup.set(r.kelas,cls);
+    }
+    const c=lookup.get(r.kelas);
+    const score=s=>Number(used.has(s.id))*8+Number(s.statusRMT==='Aktif')*4+Number(c.id===s.kelasId)*2+Number(studentText(s.nama)===studentText(r.nama));
+    const matches=students.filter(s=>kidKey(s)===r.mykid).sort((a,b)=>score(b)-score(a));
+    const old=matches[0];
+    if(!old)added++;
+    const id=old?.id||makeId('students');
+    keep.add(id);
+    const jantina=matches.find(s=>['L','P'].includes(s.jantina))?.jantina||'';
+    if(!jantina)unknown++;
+    const rec={id,nama:r.nama,mykid:r.mykid,kelasId:c.id,tahun:parseInt(r.kelas)||0,jantina,statusRMT:'Aktif',
+      mula:old?.mula?.startsWith('2027-')?old.mula:'',tamat:old?.tamat?.startsWith('2027-')?old.tamat:''};
+    if(!old||Object.keys(rec).some(k=>rec[k]!==old[k]))updates.push(rec);
+  }
+  const archive=students.filter(s=>!keep.has(s.id)&&s.statusRMT!=='Tamat');
+  for(const s of archive)updates.push({id:s.id,statusRMT:'Tamat',arkibSesi:2027});
+  return {updates,created,added,unknown,archived:archive.length};
+}
+
+async function syncRoster2027(file,v){
+  if(!isAdmin()||TENANT!=='skbelukar'||!USE_FIREBASE||checkingCopies)throw Error('Tunggu semakan salinan selesai dan gunakan akaun pentadbir SK Belukar.');
+  const bytes=await file.arrayBuffer();
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+  if(hash!=='a1510a98b04c42f7271b04634cbf01c6328d0bb99821f416cd5dfc0897ad18e6')throw Error('Pilih fail RMT-2027-186.json yang telah disemak. Tiada perubahan dibuat.');
+  const rows=JSON.parse(new TextDecoder().decode(bytes));
+  const school=fbDB.collection('settings').doc('school'),rosters=fbDB.collection('rosters');
+  const [students,classes,settings,used]=await Promise.all([DB.getStudents(true),DB.getClasses(true),school.get({source:'server'}),studentHistory()]);
+  const sesi=Number(settings.data()?.sesi||APP_CFG.sesi);
+  if(![2026,2027].includes(sesi))throw Error('Sesi semasa tidak sepadan dengan sesi 2027.');
+  const plan=rosterPlan(rows,students,classes,name=>fbDB.collection(name).doc().id,used);
+  const {updates,created,added,unknown,archived}=plan;
+  if(updates.length+created.length>495)throw Error('Terlalu banyak perubahan untuk satu transaksi. Tiada rekod diubah.');
+  if(!await confirmDialog('Gunakan 186 murid untuk sesi 2027? '+added+' baharu, '+(186-added)+' padanan MyKid, '+archived+' rekod ke arkib dan '+created.length+' kelas baharu. '+unknown+' jantina belum diisi. '+(sesi===2026?'Sesi 2026 akan disimpan dan sesi ditukar kepada 2027. ':'')+'Rekod di luar senarai termasuk Tahun 1 tidak lagi aktif.'))return;
+  const backup=rosters.doc();
+  const before=Object.fromEntries(students.map(({id,...s})=>[id,s]));
+  const snapshot={sesi,students:before,classes,tarikh:new Date().toISOString()};
+  const fields=['nama','mykid','kelasId','tahun','jantina','statusRMT','mula','tamat','duplicateOf'];
+  await fbDB.runTransaction(async tx=>{
+    const cur=await tx.get(school);
+    if(Number(cur.data()?.sesi||APP_CFG.sesi)!==sesi||cur.data()?.rosterRevision!==settings.data()?.rosterRevision)throw Error('Sesi telah berubah. Cuba semula.');
+    const prior=sesi===2026?await tx.get(rosters.doc('2026')):null;
+    for(let i=0;i<students.length;i+=35){
+      await Promise.all(students.slice(i,i+35).map(async s=>{
+        const doc=await tx.get(fbDB.collection('students').doc(s.id));
+        if(!doc.exists||fields.some(k=>doc.data()[k]!==s[k]))throw Error('Senarai berubah semasa semakan. Cuba semula.');
+      }));
+    }
+    tx.set(backup,{...snapshot,jenis:'Sebelum penyelarasan 2027'});
+    if(prior&&!prior.exists)tx.set(prior.ref,snapshot);
+    for(const {id,...c} of created)tx.set(fbDB.collection('classes').doc(id),c);
+    for(const {id,...s} of updates)tx.set(fbDB.collection('students').doc(id),s,{merge:true});
+    tx.set(school,{sesi:2027,rosterRevision:backup.id},{merge:true});
+  });
+  APP_CFG.sesi=2027;
+  SCAN.students=null;SCAN.classes=null;
+  MURID_FILTER={q:'',kelasId:'',statusRMT:'Aktif'};
+  await DB.addLog('Selaras 2027','186 murid, '+archived+' diarkibkan. Salinan '+backup.id);
+  const active=(await DB.getStudents(true)).filter(s=>s.statusRMT==='Aktif');
+  const complete=active.length===186&&rows.every(r=>active.some(s=>kidKey(s)===r.mykid&&s.nama===r.nama));
+  await pageMurid(v);
+  openModal('<div class="modal-head"><h3>Semakan sesi 2027</h3></div><div class="modal-body">'+(complete?'186 nama dan MyKid aktif sepadan.':active.length+' aktif. Semak perbezaan senarai.')+' '+archived+' diarkibkan. '+unknown+' jantina belum diisi.</div><div class="modal-foot"><button class="btn btn-primary" onclick="closeModal()">Tutup</button></div>');
+}
+
+let MURID_FILTER={q:'',kelasId:'',statusRMT:'Aktif'};
 let checkingCopies=false, checkedCopies='', showCopies=false, copyMessage='';
 async function pageMurid(v){
   const [students,classes]=await Promise.all([DB.getStudents(),DB.getClasses()]);
@@ -2469,7 +2548,7 @@ async function pageMurid(v){
   const clsOpts=`<option value="">Semua kelas</option>`+sortCls(classes).map(c=>`<option value="${c.id}" ${MURID_FILTER.kelasId===c.id?'selected':''}>${esc(clsLabel(c))}</option>`).join('');
   const rows=list.map((s,i)=>`<tr>
       <td>${i+1}</td><td>${esc(s.nama)}</td><td>${esc(s.mykid||'—')}</td>
-      <td>${s.jantina==='L'?'Lelaki':'Perempuan'}</td><td>${esc(clsName(s.kelasId))}</td>
+      <td>${s.jantina==='L'?'Lelaki':s.jantina==='P'?'Perempuan':'Belum diisi'}</td><td>${esc(clsName(s.kelasId))}</td>
       <td><span class="badge ${s.statusRMT==='Aktif'?'ok':(s.statusRMT==='Tamat'?'b':'off')}">${esc(s.statusRMT)}</span></td>
       <td class="no-print" style="white-space:nowrap">
         ${bolehUrusMurid(s)?`<button class="btn btn-sm" data-edit="${s.id}">Edit</button>`:''}
@@ -2483,7 +2562,7 @@ async function pageMurid(v){
       <div class="avat ${avatTone(st.nama)}">${esc(initials(st.nama))}</div>
       <div class="pmeta">
         <div class="pn">${esc(st.nama)}</div>
-        <div class="ps">${esc(clsName(st.kelasId))} · ${st.jantina==='L'?'Lelaki':'Perempuan'}</div>
+        <div class="ps">${esc(clsName(st.kelasId))} · ${st.jantina==='L'?'Lelaki':st.jantina==='P'?'Perempuan':'Belum diisi'}</div>
         <div class="pid">${esc(st.mykid||'—')}</div>
       </div>
       <span class="badge ${st.statusRMT==='Aktif'?'ok':(st.statusRMT==='Tamat'?'b':'off')}">${esc(st.statusRMT)}</span>
@@ -2500,6 +2579,11 @@ async function pageMurid(v){
         :`${isAdmin()?`<button class="btn" id="impBtn">Import CSV</button>`:''}
           <button class="btn btn-primary" id="addBtn">${IC.plus} Tambah Murid</button>`):''}
     </div>
+    ${isAdmin()&&TENANT==='skbelukar'&&USE_FIREBASE&&Number(APP_CFG.sesi)<=2027?`<div style="margin:0 0 15px">
+      <button class="btn" id="sync-2027" ${checkingCopies?'disabled':''}>Selaras senarai 2027</button>
+      <input type="file" hidden accept=".json" id="sync-file">
+      <span role="status" id="sync-info">Pilih fail RMT-2027-186.json untuk semakan.</span>
+    </div>`:''}
     ${isAdmin()&&copyMessage?'<p role="status">'+esc(copyMessage)+'</p>':''}
     ${extra.size?`<p>${extra.size} rekod tambahan dengan MyKid dan nama yang sama. ${checkingCopies?'':'Semak sejarah dan kelas sebelum membuat perubahan.'}
       <button id="toggleCopies" class="btn btn-sm">${showCopies?'Papar satu setiap murid':'Papar semua rekod'}</button></p>`:''}
@@ -2507,10 +2591,9 @@ async function pageMurid(v){
       <div class="field"><label for="f-q">Cari nama atau MyKid</label><input id="f-q" value="${esc(MURID_FILTER.q)}" placeholder="Taip nama atau nombor MyKid…"></div>
       <div class="field"><label>Kelas</label><select id="f-kelas">${clsOpts}</select></div>
       <div class="field"><label>Status RMT</label><select id="f-status">
-        <option value="">Semua</option>
         <option ${MURID_FILTER.statusRMT==='Aktif'?'selected':''}>Aktif</option>
         <option ${MURID_FILTER.statusRMT==='Tidak Aktif'?'selected':''}>Tidak Aktif</option>
-        <option ${MURID_FILTER.statusRMT==='Tamat'?'selected':''}>Tamat</option></select></div>
+        <option value="Tamat" ${MURID_FILTER.statusRMT==='Tamat'?'selected':''}>Arkib</option></select></div>
       <span style="align-self:center;color:var(--muted);font-size:13px">${list.length} murid</span>
     </div>
     ${kad
@@ -2522,6 +2605,17 @@ async function pageMurid(v){
       : `<div class="tbl-wrap roster-table"><table class="data">
       <thead><tr><th>Bil</th><th>Nama Penuh</th><th>No. MyKid</th><th>Jantina</th><th>Kelas</th><th>Status RMT</th><th class="no-print">Tindakan</th></tr></thead>
       <tbody>${rows}</tbody></table></div>`}`;
+  if($('#sync-2027')){
+    const btn=$('#sync-2027'),file=$('#sync-file'),msg=$('#sync-info');
+    btn.onclick=()=>file.click();
+    file.onchange=async()=>{
+      const f=file.files[0];if(!f)return;
+      btn.disabled=true;msg.textContent='Menyemak senarai…';
+      try{await withStudentLock(()=>syncRoster2027(f,v));msg.textContent='';}
+      catch(e){msg.textContent=e.message||'Semakan gagal.';}
+      finally{btn.disabled=false;file.value='';}
+    };
+  }
   if($('#toggleCopies'))$('#toggleCopies').onclick=()=>{showCopies=!showCopies;pageMurid(v);};
   if($('#addBtn2'))$('#addBtn2').onclick=()=>studentModal(null,classes,v);
   if($('#impBtn2'))$('#impBtn2').onclick=()=>importCSVModal(classes,v);
@@ -2678,12 +2772,12 @@ function studentModal(s,classes,v){
       <div class="field"><label>Nama penuh</label><input id="m-nama" value="${esc(s.nama||'')}"></div>
       <div class="grid-2">
         <div class="field"><label>No. MyKid</label><input id="m-kid" value="${esc(s.mykid||'')}"></div>
-        <div class="field"><label>Jantina</label><select id="m-jan">
+        <div class="field"><label>Jantina</label><select id="m-jan"><option value="" ${!s.jantina?'selected':''}>Belum diisi</option>
           <option value="L" ${s.jantina==='L'?'selected':''}>Lelaki</option>
           <option value="P" ${s.jantina==='P'?'selected':''}>Perempuan</option></select></div>
       </div>
       <div class="grid-2">
-        <div class="field"><label>Tahun</label><select id="m-thn">${[1,2,3,4,5,6].map(t=>`<option ${s.tahun===t?'selected':''}>${t}</option>`).join('')}</select></div>
+        <div class="field"><label>Tahun</label><select id="m-thn"><option value="0" ${s.tahun===0?'selected':''}>PPKI</option>${[1,2,3,4,5,6].map(t=>`<option ${s.tahun===t?'selected':''}>${t}</option>`).join('')}</select></div>
         <div class="field"><label>Kelas</label>
           <select id="m-kelas" ${kunciKelas?'disabled':''}>${clsOpts}</select>
           ${kunciKelas?'<div style="font-size:11.5px;color:var(--muted);margin-top:5px">Ditetapkan kepada kelas anda</div>':''}</div>
@@ -2719,7 +2813,7 @@ function studentModal(s,classes,v){
     button.disabled=true;
     try{
       const saved=await withStudentLock(async()=>{
-        if((await DB.getStudents(true)).some(other=>other.id!==obj.id&&studentMatch(other,obj)))return false;
+        if((await DB.getStudents(true)).some(other=>other.id!==obj.id&&other.statusRMT!=='Tamat'&&studentMatch(other,obj)))return false;
         await DB.saveStudent(obj);
         return true;
       });
@@ -2796,7 +2890,7 @@ function importCSVModal(classes,v){
 async function pageKelas(v){
   const [classes,users,students]=await Promise.all([DB.getClasses(),DB.getUsers(),DB.getStudents()]);
   const gName=id=>{const u=users.find(x=>x.id===id);return u?u.nama:'—';};
-  const count=id=>students.filter(s=>s.kelasId===id).length;
+  const count=id=>students.filter(s=>s.kelasId===id&&s.statusRMT==='Aktif').length;
   const sorted=sortCls(classes); classes.length=0; classes.push(...sorted);
   const rows=classes.map((c,i)=>`<tr>
     <td>${i+1}</td><td>${esc(clsLabel(c))}</td><td>${esc(gName(c.guruId))}</td>
@@ -2809,7 +2903,7 @@ async function pageKelas(v){
     <div class="page-head"><h2>Maklumat Kelas</h2><div class="spacer"></div>
       <button class="btn btn-primary" id="addBtn">${IC.plus} Tambah Kelas</button></div>
     <div class="tbl-wrap"><table class="data"><thead><tr>
-      <th>Bil</th><th>Kelas</th><th>Guru Kelas</th><th>Bil. Murid</th><th class="no-print">Tindakan</th></tr></thead>
+      <th>Bil</th><th>Kelas</th><th>Guru Kelas</th><th>Murid aktif</th><th class="no-print">Tindakan</th></tr></thead>
       <tbody>${rows}</tbody></table></div>`;
   $('#addBtn').onclick=()=>classModal(null,users,v);
   $$('[data-edit]').forEach(b=>b.onclick=()=>classModal(classes.find(c=>c.id===b.dataset.edit),users,v));

@@ -58,3 +58,25 @@ test('transaction skips a record changed after scan',async()=>{
   c.fbDB={collection:()=>({doc:id=>id}),runTransaction:fn=>fn({get:async id=>({exists:true,data:()=>({...row,nama:id==='b'?'Changed':row.nama})}),update:()=>assert.fail()})};
   assert.equal(await c.archiveStudentCopy({...row,id:'a'},{...row,id:'b'}),false);
 });
+function rosterContext(){
+  const c=vm.createContext({});
+  vm.runInContext(src.slice(src.indexOf('const studentText='),src.indexOf('function studentMatch('))+src.slice(src.indexOf('function rosterPlan('),src.indexOf('async function syncRoster2027(')),c);
+  return c;
+}
+test('complete roster preserves linked IDs and archives absent records without reimporting',()=>{
+  const c=rosterContext();
+  const rows=Array.from({length:186},(_,i)=>({nama:'Test '+i,mykid:String(100000000000+i),kelas:i<181?'2 ILTIZAM':'PPKI'}));
+  const students=[{...rows[0],id:'a',jantina:'L',statusRMT:'Aktif'},{...rows[0],id:'b',statusRMT:'Aktif'},{id:'c',statusRMT:'Aktif',mykid:'999999999999'}];
+  const classes=[{id:'k',nama:'Iltizam',tahun:2}];
+  let n=0;
+  const plan=c.rosterPlan(rows,students,classes,()=>String(++n),new Set(['b']));
+  assert.equal(plan.archived,2);
+  assert.equal(plan.added,185);
+  assert.equal(plan.created.length,1);
+  assert.equal(plan.updates.find(r=>r.id==='b').jantina,'L');
+  assert.equal(plan.updates.filter(r=>r.statusRMT==='Aktif').length,186);
+  assert.equal(plan.updates.filter(r=>r.tahun===0).length,5);
+  assert.equal(c.rosterPlan(rows,plan.updates,classes.concat(plan.created),()=>String(++n),new Set(['b'])).updates.length,0);
+  assert.throws(()=>c.rosterPlan(rows.slice(1),students,classes));
+  assert.throws(()=>c.rosterPlan([...rows.slice(1),rows[1]],students,classes));
+});
