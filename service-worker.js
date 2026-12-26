@@ -1,21 +1,21 @@
 /* Service Worker — RMT Attendance SK Belukar
    Strategi: network-first untuk dokumen, cache-first untuk aset statik.
    Naikkan CACHE_VER setiap kali fail dikemas kini supaya auto-update. */
-const CACHE_VER = 'rmt-skb-v46';
+const CACHE_VER = 'rmt-skb-v47';
 const SHELL = [
   './',
   './index.html',
   './css/styles.css?v=43',
-  './css/apple-ui.css?v=46',
-  './js/app.js?v=46',
+  './css/apple-ui.css?v=47',
+  './js/app.js?v=47',
   './js/vendor/jsQR-1.4.0.js',
   './js/takwim.js?v=46',
   './js/firebase-config.js',
-  './manifest.json',
-  './assets/logo.png',
-  './assets/icon-192.png',
-  './assets/icon-512.png',
-  './assets/icon-maskable-512.png'
+  './manifest.json?v=47',
+  './assets/logo.png?v=47',
+  './assets/icon-192.png?v=47',
+  './assets/icon-512.png?v=47',
+  './assets/icon-maskable-512.png?v=47'
 ];
 
 self.addEventListener('install', e => {

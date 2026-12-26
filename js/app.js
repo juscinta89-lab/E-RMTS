@@ -10,7 +10,7 @@
    jika satu peranti digunakan untuk lebih dari satu sekolah. */
 const TENANT = window.__SCHOOL_ID__ || 'default';
 const SESS_KEY = 'rmt_current_' + TENANT;
-const THEME_KEY = 'rmt_themecolor_' + TENANT;
+const THEME_KEY = 'rmt_themecolor_2027_' + TENANT;
 const NAME_KEY  = 'rmt_schoolname_' + TENANT;
 
 /* Nama sekolah untuk skrin login, topbar, tajuk & nama app PWA.
@@ -51,17 +51,27 @@ function terapkanIdentiti(){
 /* ---------------------------------------------------------
    0. Ikon (SVG inline, Material-style)
 --------------------------------------------------------- */
+const lineIcon=d=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 const IC = {
+  dash:lineIcon('M3 10 12 3l9 7v9q0 2-2 2h-4v-7H9v7H5q-2 0-2-2Z'),
+  check:lineIcon('M9 5H6Q4 5 4 7v12q0 2 2 2h12q2 0 2-2V7q0-2-2-2h-3 M9 3h6v4H9Z M8 14l3 3 5-6'),
+  student:lineIcon('M2 9 12 4l10 5-10 5Z M6 12v5q6 5 12 0v-5M22 9v7'),
+  teacher:lineIcon('M2 20v-1a7 5 0 0 1 14 0v1 M9 4a3.6 3.6 0 1 0 .01 0 M16 4.5a3.5 3.5 0 0 1 0 6.7M18 14q4 1 4 6'),
+  cls:lineIcon('M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6M12 10h.01M12 4V2h5'),
+  gear:lineIcon('M3 7h3m6 0h9M3 17h9m6 0h3M9 4a3 3 0 1 0 .01 0M15 14a3 3 0 1 0 .01 0'),
+  cal:lineIcon('M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM3 10h18M8 3v4m8-4v4M8 14h.2m4 0h.2m4 0h.2M8 17h.2m4 0h.2'),
+  swap:lineIcon('M3 8h17l-5-5M21 16H4l5 5'),
+  qr:lineIcon('M3 8V5q0-2 2-2h3m8 0h3q2 0 2 2v3m0 8v3q0 2-2 2h-3M8 21H5q-2 0-2-2v-3M7 7h3v3H7ZM14 7h3v3h-3ZM7 14h3v3H7ZM14 14h.2M17 14v3h-3'),
+  chart:lineIcon('M4 20v-7h3v7ZM11 20V9h3v11ZM18 20V4h3v16Z'),
+  file:lineIcon('M6 3h8l5 5v11q0 2-2 2H6q-2 0-2-2V5q0-2 2-2ZM13 3v6h6M8 13h7M8 17h5'),
+  camera:lineIcon('M3 7h4l2-3h6l2 3h4q1 0 1 2v9q0 2-2 2H4q-2 0-2-2V9q0-2 1-2ZM12 9.5a3.5 3.5 0 1 0 .01 0'),
+  reader:lineIcon('M3 7V4h4m10 0h4v3M3 17v3h4m10 0h4v-3M6 9v6m4-6v6m3-6v6m5-6v6'),
+  search:lineIcon('M10 3a7 7 0 1 0 .01 0M15 15l6 6'),
+  stop:lineIcon('M6 5h12q1 0 1 1v12q0 1-1 1H6q-1 0-1-1V6q0-1 1-1Z'),
+
   more:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
   absent:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="17" rx="3"/><path d="M8 2v4M16 2v4M9 11l6 6M15 11l-6 6"/></svg>',
 
-  dash:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>',
-  check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M8 12l3 3 5-6"/><path d="M8 2v4M16 2v4"/></svg>',
-  student:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c0 1 3 3 6 3s6-2 6-3v-5"/></svg>',
-  teacher:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-6 8-6s8 2 8 6"/></svg>',
-  cls:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18v12H3z"/><path d="M3 21h18"/></svg>',
-  gear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.5-2.4 1a7 7 0 0 0-1.7-1L14.5 3h-5l-.3 2a7 7 0 0 0-1.7 1l-2.4-1-2 3.5L3.1 11a7 7 0 0 0 0 2l-2 1.5 2 3.5 2.4-1a7 7 0 0 0 1.7 1l.3 2h5l.3-2a7 7 0 0 0 1.7-1l2.4 1 2-3.5-2-1.5c.1-.3.1-.7.1-1z"/></svg>',
-  cal:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18M8 2v4M16 2v4"/></svg>',
   logout:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg>',
   menu:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg>',
   plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>',
@@ -70,9 +80,6 @@ const IC = {
   moon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>',
   print:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>',
   x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>',
-  qr:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14h1M14 20h1M20 20h1M17 17h4v4h-4z"/></svg>',
-  chart:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6"/><rect x="12" y="8" width="3" height="10"/><rect x="17" y="5" width="3" height="13"/></svg>',
-  file:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>',
   empty:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 12l9 4 9-4M3 17l9 4 9-4"/></svg>'
 };
 
@@ -101,7 +108,8 @@ function binaCutiKPM(tahun,kump,termasukUmum,negeri=''){
 function schoolHolidays(saved){
   if(TENANT!=='skbelukar')return saved;
   const dates=new Set(saved.map(h=>h.date));
-  return saved.concat(binaCutiKPM(2027,'A',true).filter(h=>!dates.has(h.date)).map(h=>({...h,kpm:true})));
+  const official=Object.keys(KPM_KALENDAR).filter(y=>+y>=2027).flatMap(y=>binaCutiKPM(y,'A',true));
+  return saved.concat(official.filter(h=>!dates.has(h.date)).map(h=>({...h,kpm:true})));
 }
 
 const MONTHS = ['Januari','Februari','Mac','April','Mei','Jun','Julai','Ogos','September','Oktober','November','Disember'];
@@ -122,6 +130,7 @@ function shadeHex(hex,p){ // p: -1..1 (negatif = gelap)
     return '#'+[f(r),f(g),f(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
   }catch(e){return hex;}
 }
+const sessionTheme=s=>TENANT==='skbelukar'&&s.themeEdition!==2027?'#5045D9':s.themeColor||'#5045D9';
 function applyTheme(hex){
   if(!hex||!/^#[0-9a-fA-F]{6}$/.test(hex)) return;
   const r=document.documentElement.style;
@@ -134,7 +143,7 @@ function applyTheme(hex){
   try{localStorage.setItem(THEME_KEY,hex);}catch(e){}
 }
 // terap serta-merta dari cache (elak kelipan warna lama)
-(function(){try{const t=localStorage.getItem(THEME_KEY);applyTheme(t||'#7FB89A');}catch(e){}})();
+(function(){try{const t=localStorage.getItem(THEME_KEY);applyTheme(t||'#5045D9');}catch(e){}})();
 
 function yearRange(){ const y=new Date().getFullYear(); const out=[];
   for(let i=2025;i<=y+1;i++) out.push(i); return out; }
@@ -532,7 +541,7 @@ async function loadConfig(){
     APP_CFG.replacementDays = s.replacementDays || {};
     APP_CFG.sesi = s.sesi || new Date().getFullYear();
     if(s.nama){ simpanNamaSekolah(s.nama); terapkanIdentiti(); }
-    applyTheme(s.themeColor||'#7FB89A');
+    applyTheme(sessionTheme(s));
     APP_CFG.holidays = await DB.listHolidays();
   }catch(e){ /* biar lalai */ }
 }
@@ -643,7 +652,7 @@ function renderAuth(mode){
     modeTag='<p style="color:var(--warn);font-size:12px">Mod Demo — data dalam pelayar ini sahaja</p>';
   }
   const brand=`<div class="auth-brand">
-        <img class="auth-logo" src="./assets/logo.png" alt="e-RMT">
+        <img class="auth-logo" src="./assets/logo.png?v=47" alt="e-RMT">
         <h1>${esc(schoolNames().pendek)}</h1>
         <p>E-Rekod RMT System</p>${modeTag}</div>`;
 
@@ -724,7 +733,7 @@ const NAV=[
   {id:'rumusan',label:'Rumusan Kehadiran',short:'Rumusan',icon:'chart',all:true,p:1},
   {id:'kelas',label:'Maklumat Kelas',short:'Kelas',icon:'cls',admin:true},
   {id:'guru',label:'Guru & Pengguna',short:'Guru',icon:'teacher',admin:true},
-  {id:'gantian',label:'Sekolah Ganti',short:'Ganti',icon:'cal',admin:true},
+  {id:'gantian',label:'Sekolah Ganti',short:'Ganti',icon:'swap',admin:true},
   {id:'kalendar',label:'Hari & Cuti',short:'Cuti',icon:'cal',admin:true},
   {id:'tetapan',label:'Tetapan Sekolah',short:'Tetapan',icon:'gear',admin:true},
 ];
@@ -756,7 +765,7 @@ function buildShell(){
   $('#app').innerHTML=`
     <div class="topbar">
       <div style="display:flex;align-items:center;gap:10px;min-width:0">
-        <img class="logo" src="./assets/logo.png" alt="" style="width:34px;height:34px;border-radius:9px;flex:none">
+        <img class="logo" src="./assets/logo.png?v=47" alt="" style="width:34px;height:34px;border-radius:9px;flex:none">
         <div class="brand"><span>e-RMT</span><span class="bsub hide-sm">${esc(schoolNames().pendek)}</span></div>
       </div>
       <div class="spacer"></div>
@@ -1904,8 +1913,8 @@ function stopScan(){
   SCAN.active=false; SCAN.wedge=false; clearTimeout(SCAN.wedgeT);
   if(SCAN.raf)cancelAnimationFrame(SCAN.raf);
   if(SCAN.stream){SCAN.stream.getTracks().forEach(t=>t.stop());SCAN.stream=null;}
-  const video=$('#sc-video'); if(video){video.pause();video.srcObject=null;}
-  const b=$('#sc-start'); if(b){b.textContent='📷 Mula Imbas';b.classList.remove('btn-danger');}
+  const video=$('#sc-video'); if(video){video.parentElement.classList.remove('live');video.pause();video.srcObject=null;}
+  const b=$('#sc-start'); if(b){b.innerHTML=IC.camera+' Mula imbas';b.classList.remove('btn-danger');}
 }
 
 function beepOK(){
@@ -1923,44 +1932,58 @@ async function pageImbas(v){
   const kOpts=classes.map(c=>`<option value="${c.id}">${esc(clsLabel(c))}</option>`).join('');
   if(!onPage('imbas'))return;
   v.innerHTML=`
-    <div class="page-head"><h2>Imbas QR Kehadiran</h2></div>
-
-    <div class="card" style="max-width:560px">
-      <h3 style="margin:0 0 4px">Pengimbas</h3>
-      <p style="color:var(--muted);font-size:13px;margin:0 0 12px">
-        Imbas kad QR murid — kehadiran <b>hari ini</b> terus ditanda ✓ dalam Borang C8.
-        Murid yang tidak diimbas kekal kosong (guru tanda ✕ dalam C8 seperti biasa).</p>
-      <div class="scan-wrap"><video id="sc-video" autoplay playsinline webkit-playsinline muted></video>
-        <div class="scan-frame"></div></div>
-      <canvas id="sc-canvas" style="display:none"></canvas>
-      <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap">
-        <button class="btn btn-primary" id="sc-start">📷 Mula Imbas</button>
-        <span style="align-self:center;color:var(--muted);font-size:13px">Sesi ini: <b id="sc-count">0</b> murid</span>
-      </div>
-      <div id="sc-status" style="margin-top:12px"></div>
-      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:16px;
-                  padding-top:14px;border-top:1px solid var(--line)">
-        <button class="btn btn-sm" id="sc-wedge">🔌 Mod Pengimbas Luaran</button>
-        <span style="color:var(--muted);font-size:12px" id="sc-wedge-note">Untuk pengimbas USB/Bluetooth (jenis papan kekunci)</span>
-      </div>
-      <div class="field" style="margin-top:12px"><label>Cari nama murid, atau imbas dengan pengimbas luaran</label>
-        <input id="sc-manual" placeholder="Taip nama murid… (min. 2 huruf)" autocomplete="off">
-        <div id="sc-results"></div></div>
-      <div id="sc-list" style="margin-top:8px"></div>
+    <div class="page-head scan-head"><div><h2>Imbas QR Kehadiran</h2>
+      <div class="sub">${new Date().toLocaleDateString('ms-MY',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</div></div>
+      <div class="scan-total">${IC.check}<span><b id="sc-count" aria-live="polite">0</b> murid sesi ini</span></div>
     </div>
-
-    <div class="card" style="max-width:560px;margin-top:18px">
-      <h3 style="margin:0 0 4px">Cetak Kad QR Murid</h3>
-      <p style="color:var(--muted);font-size:13px;margin:0 0 12px">
-        Cetak kad QR untuk setiap murid (8 kad sehalaman A4). Laminasi & edarkan —
-        murid tunjuk kad semasa RMT.</p>
-      <div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap">
-        <div class="field" style="margin:0;min-width:200px"><label>Kelas</label>
-          <select id="qc-kelas">${kOpts}</select></div>
-        <button class="btn btn-blue" id="qc-print">${IC.print} Cetak Kad QR</button>
+    <div class="scan-layout">
+      <section class="card camera-panel">
+        <h3>${IC.camera} Kamera</h3>
+        <p>Imbas kad QR murid untuk menanda hadir dalam Borang C8 hari ini.</p>
+        <div class="scan-wrap">
+          <video id="sc-video" autoplay playsinline webkit-playsinline muted></video>
+          <div class="scan-idle">
+            <svg viewBox="0 0 180 128" aria-hidden="true">
+              <g transform="rotate(-12 90 64)"><rect x="30" y="25" width="115" height="82" rx="13" fill="#8379ff"/></g>
+              <g transform="rotate(7 90 64)">
+                <rect x="34" y="22" width="118" height="84" rx="13" fill="#f8faff"/>
+                <circle cx="62" cy="54" r="15" fill="#dce2ff"/>
+                <circle cx="62" cy="50" r="5" fill="#6357df"/><path d="M52 63q10-16 20 0q-10 10-20 0" fill="#6357df"/>
+                <path d="M49 79h26m-26 8h17" stroke="#abb4e0" stroke-width="4" stroke-linecap="round"/>
+                <path d="M92 43h15v15H92zM119 43h15v15h-15zM92 70h15v15H92zM119 68v7h8v10h9M134 68v3M117 85h1" stroke="#252557" stroke-width="5" fill="none"/>
+              </g>
+              <path d="M26 9l3 9 9 3-9 3-3 9-3-9-9-3 9-3zM157 89l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" fill="#60f0d9"/>
+            </svg>
+            <strong>Kamera belum aktif</strong>
+          </div>
+          <div class="scan-frame"></div>
+        </div>
+        <canvas id="sc-canvas" hidden></canvas>
+        <button class="btn btn-primary" id="sc-start">${IC.camera} Mula imbas</button>
+        <div id="sc-status" role="status"></div>
+        <div id="sc-list"></div>
+      </section>
+      <div class="scan-side">
+        <section class="card">
+          <h3>${IC.search} Cari murid</h3>
+          <div class="field"><label for="sc-manual">Nama murid atau kod kad</label>
+            <input id="sc-manual" placeholder="Taip sekurang-kurangnya 2 huruf" autocomplete="off">
+            <div id="sc-results"></div>
+          </div>
+          <button class="btn" id="sc-wedge">${IC.reader} Aktifkan pengimbas luaran</button>
+          <small id="sc-wedge-note">Untuk pengimbas USB atau Bluetooth jenis papan kekunci.</small>
+        </section>
+        <section class="card">
+          <h3>${IC.print} Cetak kad QR</h3>
+          <p>8 kad murid pada setiap helaian A4.</p>
+          <div class="field"><label for="qc-kelas">Kelas</label>
+            <select id="qc-kelas">${kOpts}</select></div>
+          <button class="btn btn-blue" id="qc-print">${IC.print} Cetak kad QR</button>
+        </section>
       </div>
     </div>`;
 
+  SCAN.wedge=false;
   SCAN.count=0; SCAN.cool={}; SCAN.students=null; SCAN.attCache={}; SCAN.sahCache={};
   $('#sc-start').onclick=()=>{ SCAN.active?stopScan():startScan(); };
   // Hantar kandungan kod ke pemproses, kemudian sedia untuk imbasan seterusnya
@@ -2010,11 +2033,11 @@ async function pageImbas(v){
     SCAN.wedge=!SCAN.wedge;
     const b=$('#sc-wedge'), n=$('#sc-wedge-note');
     if(SCAN.wedge){
-      b.classList.add('btn-primary'); b.textContent='🔌 Mod Pengimbas AKTIF — ketik untuk henti';
+      b.classList.add('btn-primary'); b.innerHTML=IC.stop+' Henti pengimbas luaran';
       n.textContent='Sedia menerima imbasan. Jangan ketik tempat lain.';
       try{$('#sc-manual').focus();}catch(e){}
     }else{
-      b.classList.remove('btn-primary'); b.textContent='🔌 Mod Pengimbas Luaran';
+      b.classList.remove('btn-primary'); b.innerHTML=IC.reader+' Aktifkan pengimbas luaran';
       n.textContent='Untuk pengimbas USB/Bluetooth (jenis papan kekunci)';
     }
   };
@@ -2036,7 +2059,7 @@ async function startScan(){
   const session=++SCAN.session;
   const current=()=>SCAN.active&&SCAN.session===session;
   SCAN.active=true;
-  const b=$('#sc-start'); b.textContent='⏹ Henti'; b.classList.add('btn-danger');
+  const b=$('#sc-start'); b.innerHTML=IC.stop+' Henti imbas'; b.classList.add('btn-danger');
   video.muted=true; video.defaultMuted=true; video.playsInline=true;
   try{
     const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{
@@ -2047,6 +2070,7 @@ async function startScan(){
     video.srcObject=stream;
     await video.play();
     if(!current())return;
+    video.parentElement.classList.add('live');
     let detector=null;
     if('BarcodeDetector' in window){
       try{
@@ -2926,12 +2950,12 @@ async function pageTetapan(v){
       <p style="color:var(--muted);font-size:13px;margin:0 0 12px">
         Pilih warna rasmi sekolah — seluruh aplikasi (topbar, butang, menu) akan mengikut warna ini.</p>
       <div class="swatches" id="s-swatches">
-        ${['#7FB89A','#3D7E24','#022148','#0B7A3B','#1565C0','#8E1B1B','#6A1B9A','#E65100']
+        ${['#5045D9','#007F87','#122451','#107552','#1565C0','#8E1B1B','#6A1B9A','#E65100']
           .map(c=>`<button class="swatch" data-c="${c}" style="background:${c}" title="${c}"></button>`).join('')}
         <label class="swatch custom" title="Warna sendiri">🎨
-          <input type="color" id="s-custcolor" value="${esc(s.themeColor||'#7FB89A')}" style="opacity:0;position:absolute;inset:0;cursor:pointer"></label>
+          <input type="color" id="s-custcolor" value="${esc(sessionTheme(s))}" style="opacity:0;position:absolute;inset:0;cursor:pointer"></label>
       </div>
-      <p style="font-size:12px;color:var(--muted);margin:10px 0 0">Warna semasa: <b id="s-curcolor">${esc(s.themeColor||'#7FB89A (sage e-RMT)')}</b>. Klik warna untuk terap &amp; simpan.</p>
+      <p style="font-size:12px;color:var(--muted);margin:10px 0 0">Warna semasa: <b id="s-curcolor">${esc(sessionTheme(s))}</b>. Klik warna untuk terap &amp; simpan.</p>
     </div>
 
     <div class="card" style="max-width:640px;margin-top:18px">
@@ -2988,7 +3012,7 @@ async function pageTetapan(v){
   /* --- Warna Tema --- */
   const pilihWarna=async c=>{
     applyTheme(c);
-    await DB.saveSchool({themeColor:c});
+    await DB.saveSchool({themeColor:c,themeEdition:2027});
     $('#s-curcolor').textContent=c;
     DB.addLog('Tukar warna tema',c);
     toast('Warna tema disimpan: '+c,'ok');
@@ -3138,12 +3162,32 @@ async function pageGantian(v){
   });
 }
 
-let calendarMonth=new Date().getFullYear()===2027?new Date().getMonth():0;
+function calendarStart(sesi,now=new Date()){
+  return Math.max(now.getFullYear(),Number(sesi)||0);
+}
+function holidaysForYear(all,year){
+  return all.filter(h=>String(h.date).startsWith(year+'-'));
+}
+let calendarMonth=0,calendarYear=0,calendarBase=0;
+function checkCalendarYear(){
+  if(onPage('kalendar')&&calendarBase&&new Date().getFullYear()>calendarBase&&CURRENT&&isAdmin())pageKalendar($('#view'));
+}
+window.addEventListener('focus',checkCalendarYear);
+setInterval(checkCalendarYear,60000);
 async function pageKalendar(v){
   const s=await DB.getSchool();
   let rest = Array.isArray(s.restDays) ? [...s.restDays] : (TENANT==="skbelukar"?[5,6]:[0,6]);
   const holidays=(await DB.listHolidays()).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
   APP_CFG.holidays=holidays;
+  const base=calendarStart(s.sesi||APP_CFG.sesi);
+  const available=Object.keys(KPM_KALENDAR).map(Number).filter(y=>y>=base);
+  const years=[...new Set([base,...available,...holidays.map(h=>Number(String(h.date).slice(0,4))).filter(y=>y>=base)])].sort((a,b)=>a-b);
+  if(calendarBase!==base||!years.includes(calendarYear)){
+    calendarBase=base;
+    calendarYear=base;
+    calendarMonth=base===new Date().getFullYear()?new Date().getMonth():0;
+  }
+  const year=calendarYear;
   const dnames=['Ahad','Isnin','Selasa','Rabu','Khamis','Jumaat','Sabtu'];
   const sorted=[...rest].sort((a,b)=>a-b);
   const preset = JSON.stringify(sorted)===JSON.stringify([5,6]) ? 'A'
@@ -3154,7 +3198,7 @@ async function pageKalendar(v){
       <input type="checkbox" class="rd" value="${i}" ${rest.includes(i)?'checked':''} style="width:auto">
       <span>${n}</span></label>`).join('');
 
-  const holRows=holidays.map(h=>`<tr><td>${esc(h.date)}</td><td>${esc(h.nama)}</td>
+  const holRows=holidaysForYear(holidays,year).map(h=>`<tr><td>${esc(h.date)}</td><td>${esc(h.nama)}</td>
       <td class="no-print">${h.kpm?'<span class="badge ok">KPM</span>':`<button class="btn btn-sm btn-danger" data-del="${h.id}">Padam</button>`}</td></tr>`).join('')
       || `<tr><td colspan="3" style="color:var(--muted);padding:14px">Belum ada cuti direkod.</td></tr>`;
 
@@ -3164,8 +3208,8 @@ async function pageKalendar(v){
     <div class="page-head"><h2>Hari Persekolahan &amp; Cuti</h2><a class="btn btn-primary" href="#gantian">Sekolah Ganti</a></div>
 
     <section class="term-panel">
-      <div class="term-title"><div><small>${TENANT==='skbelukar'?'Kumpulan A · KPM 2027 aktif':'Kalendar sekolah'}</small><h3 id="monthTitle"></h3></div>
-      <div class="month-controls"><button class="btn" id="prevMonth" aria-label="Bulan sebelumnya">‹</button><select id="pickMonth" aria-label="Bulan 2027">${MONTHS.map((n,i)=>`<option value="${i}">${n} 2027</option>`).join('')}</select><button class="btn" id="nextMonth" aria-label="Bulan seterusnya">›</button></div></div>
+      <div class="term-title"><div><small>${TENANT==='skbelukar'&&year>=2027&&KPM_KALENDAR[year]?'Kumpulan A · KPM '+year+' aktif':KPM_KALENDAR[year]?'Kalendar sekolah':'Takwim KPM belum tersedia'}</small><h3 id="monthTitle"></h3></div>
+      <div class="month-controls"><select id="pickYear" aria-label="Tahun paparan">${years.map(y=>`<option ${y===year?'selected':''}>${y}</option>`).join('')}</select><button class="btn" id="prevMonth" aria-label="Bulan sebelumnya">‹</button><select id="pickMonth" aria-label="Bulan">${MONTHS.map((n,i)=>`<option value="${i}">${n}</option>`).join('')}</select><button class="btn" id="nextMonth" aria-label="Bulan seterusnya">›</button></div></div>
       <div class="term-body"><div id="monthGrid"></div><div id="monthEvents"></div></div>
     </section>
     <div class="calendar-layout">
@@ -3190,7 +3234,7 @@ async function pageKalendar(v){
         tak perlu taip satu-satu. Tarikh yang sudah wujud akan dilangkau.</p>
       <div class="grid-2">
         <div class="field"><label>Tahun kalendar</label>
-          <select id="kk-tahun">${Object.keys(KPM_KALENDAR).sort().reverse().map(t=>`<option>${t}</option>`).join('')}</select></div>
+          <select id="kk-tahun">${available.map(t=>`<option ${t===year?'selected':''}>${t}</option>`).join('')||'<option value="">Belum tersedia</option>'}</select></div>
         <div class="field"><label>Kumpulan</label>
           <select id="kk-kump">
             <option value="A" ${preset==='A'?'selected':''}>Kumpulan A — Kedah, Kelantan, Terengganu</option>
@@ -3209,9 +3253,9 @@ async function pageKalendar(v){
     </div>
 
     <div class="card" style="max-width:640px">
-      <h3 style="margin:0 0 12px">Cuti / Kelepasan Am</h3>
+      <h3 style="margin:0 0 12px">Cuti / Kelepasan Am · ${year}</h3>
       <div class="grid-2">
-        <div class="field"><label>Tarikh</label><input type="date" id="k-date"></div>
+        <div class="field"><label>Tarikh</label><input type="date" id="k-date" min="${year}-01-01" max="${year}-12-31"></div>
         <div class="field"><label>Nama cuti</label><input id="k-name" placeholder="cth: Hari Raya Aidilfitri"></div>
       </div>
       <button class="btn" id="k-add">${IC.plus} Tambah Cuti</button>
@@ -3219,6 +3263,8 @@ async function pageKalendar(v){
         <thead><tr><th>Tarikh</th><th>Nama</th><th class="no-print">Tindakan</th></tr></thead>
         <tbody id="k-hol">${holRows}</tbody></table></div>
     </div></div>`;
+  $('#pickYear').onchange=e=>{calendarYear=+e.target.value;calendarMonth=0;pageKalendar(v);};
+  if(!available.length)$('#kk-load').disabled=true;
   const pick=$('#pickMonth');
   pick.value=String(calendarMonth);
   function drawMonth(){
@@ -3227,10 +3273,10 @@ async function pageKalendar(v){
     const cells=['Ahd','Isn','Sel','Rab','Kha','Jum','Sab'].map(n=>'<b>'+n+'</b>');
     const events=[];
     let total=0;
-    for(let i=0;i<new Date(2027,m,1).getDay();i++)cells.push('<span></span>');
-    for(let d=1;d<=daysInMonth(2027,m);d++){
-      const g=replacementDay(2027,m,d),name=holidayName(2027,m,d);
-      const kind=g?'makeup':name?'holiday':isWeekend(2027,m,d)?'rest':'school';
+    for(let i=0;i<new Date(year,m,1).getDay();i++)cells.push('<span></span>');
+    for(let d=1;d<=daysInMonth(year,m);d++){
+      const g=replacementDay(year,m,d),name=holidayName(year,m,d);
+      const kind=g?'makeup':name?'holiday':isWeekend(year,m,d)?'rest':'school';
       if(g||kind==='school')total++;
       cells.push(`<span class="${kind}" title="${esc(name||(kind==='rest'?'Cuti mingguan':'Hari sekolah'))}">${d}</span>`);
       if(name){
@@ -3258,7 +3304,7 @@ async function pageKalendar(v){
   if($('#kk-load')) $('#kk-load').onclick=async()=>{
     const tahun=+$('#kk-tahun').value, kump=$('#kk-kump').value, umum=$('#kk-umum').checked;
     const senarai=binaCutiKPM(tahun,kump,umum,s.negeri||'');
-    if(TENANT==='skbelukar'&&tahun===2027&&kump!=='A'){toast('Kumpulan A sudah aktif untuk SK Belukar.','info');return;}
+    if(TENANT==='skbelukar'&&tahun>=2027&&kump!=='A'){toast('Kumpulan A sudah aktif untuk SK Belukar.','info');return;}
     if(!senarai.length){toast('Kalendar tahun ini belum tersedia.','err');return;}
     const sedia=new Set((await DB.listHolidays()).map(h=>h.date));
     const baru=senarai.filter(x=>!sedia.has(x.date));
@@ -3268,6 +3314,7 @@ async function pageKalendar(v){
     const btn=$('#kk-load'); btn.disabled=true; btn.innerHTML='<span class="spinner"></span> Memuat…';
     try{
       await DB.addHolidaysBulk(baru);
+      calendarYear=tahun;calendarMonth=0;
       APP_CFG.holidays=await DB.listHolidays();
       DB.addLog('Muat kalendar KPM',`${tahun} Kumpulan ${kump} · ${baru.length} hari`);
       toast(`${baru.length} hari cuti berjaya dimuat!`,'ok');
@@ -3277,8 +3324,9 @@ async function pageKalendar(v){
 
   $('#k-add').onclick=async()=>{ const date=$('#k-date').value, nama=$('#k-name').value.trim();
     if(!date||!nama){toast('Isi tarikh & nama cuti','err');return;}
-    if(!validCalendarDate(date)){toast('Tarikh cuti tidak sah.','err');return;}
+    if(!validCalendarDate(date)||!date.startsWith(year+'-')){toast('Pilih tarikh dalam tahun paparan.','err');return;}
     if(APP_CFG.holidays.some(h=>h.date===date)){toast('Cuti untuk tarikh ini sudah wujud.','err');return;}
+    calendarMonth=Number(date.slice(5,7))-1;
     await DB.addHoliday({date,nama}); APP_CFG.holidays=await DB.listHolidays();
     toast('Cuti ditambah','ok'); pageKalendar(v); };
   document.querySelectorAll('#k-hol [data-del]').forEach(b=>b.onclick=async()=>{

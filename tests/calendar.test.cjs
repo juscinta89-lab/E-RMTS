@@ -59,3 +59,13 @@ test('2027 KPM term boundaries, festivals and unique holiday dates',()=>{
   assert.equal(b.isHoliday(2027,9,28),true);
   assert.equal(b.schoolDays(2027,11).at(-1),3);
 });
+test('hide previous holiday years without removing report history',()=>{
+  const c=vm.createContext({});
+  vm.runInContext(source.slice(source.indexOf('function calendarStart('),source.indexOf('let calendarMonth=')),c);
+  assert.equal(c.calendarStart(2027,new Date(2026,11,26)),2027);
+  assert.equal(c.calendarStart(2026,new Date(2027,0,1)),2027);
+  assert.equal(c.calendarStart(2027,new Date(2028,0,1)),2028);
+  const all=[{date:'2026-12-11'},{date:'2027-03-14'},{date:'2028-01-01'}];
+  assert.deepEqual(c.holidaysForYear(all,2027),[all[1]]);
+  assert.equal(all.length,3);
+});
