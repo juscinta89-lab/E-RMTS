@@ -273,7 +273,9 @@ const uid=()=> 'id'+Date.now().toString(36)+Math.random().toString(36).slice(2,6
 
 // Satu langganan setiap koleksi untuk sesi log masuk ini sahaja.
 const schoolFeeds=new Map();
+let studentRefresh;
 function closeSchoolFeeds(){
+  clearTimeout(studentRefresh);
   for(const feed of schoolFeeds.values())feed.stop();
   schoolFeeds.clear();
 }
@@ -301,13 +303,44 @@ async function schoolRows(name,fresh=false){
       feed.off=col.onSnapshot({includeMetadataChanges:true},q=>{
         if(q.metadata.fromCache||q.metadata.hasPendingWrites)return;
         clearTimeout(timer);
-        feed.rows=decode(q);
+        const rows=decode(q);
+        const changed=feed.loaded&&(name==='students'||name==='classes')&&
+          JSON.stringify(rows)!==JSON.stringify(feed.rows);
+        feed.rows=rows;
+        feed.loaded=true;
+        if(changed)refreshStudentScreens();
         accept();
       },fail);
     }catch(e){fail(e);}
   }
   await feed.ready;
   return feed.rows.map(r=>({...r}));
+}
+
+// Jangan ganggu borang yang masih terbuka atau tanda kehadiran yang belum disimpan.
+function refreshStudentScreens(){
+  SCAN.students=null; SCAN.classes=null;
+  const hits=$('#sc-results');
+  if(hits)hits.innerHTML='';
+  clearTimeout(studentRefresh);
+  function render(){
+    if(!CURRENT)return;
+    const page=(location.hash||'#dashboard').slice(1);
+    const pages={murid:pageMurid,kelas:pageKelas,dashboard:pageDashboard};
+    if(!Object.hasOwn(pages,page))return;
+    const draw=pages[page];
+    if($('#modal-back')?.classList.contains('show')||checkingCopies){
+      studentRefresh=setTimeout(render,500);return;
+    }
+    const field=$('#f-q'),focused=field&&document.activeElement===field;
+    const start=field?.selectionStart,end=field?.selectionEnd;
+    draw($('#view')).then(()=>{
+      if(focused&&onPage('murid')&&$('#f-q')){
+        $('#f-q').focus({preventScroll:true});$('#f-q').setSelectionRange(start,end);
+      }
+    }).catch(e=>toast(authErr(e),'err'));
+  }
+  studentRefresh=setTimeout(render,350);
 }
 
 /* --- API bersatu --- */
@@ -372,9 +405,8 @@ const DB = {
     if(USE_FIREBASE)return (await schoolRows('students',fresh)).filter(s=>!s.duplicateOf);
     return DEMO.students.filter(s=>!s.duplicateOf);
   },
-  async saveStudent(o){
-    if(USE_FIREBASE){ if(o.id){const {id,...r}=o;await fbDB.collection('students').doc(id).set(r,{merge:true});}
-      else await fbDB.collection('students').add(o); return; }
+  async saveStudent(o,original=null){
+    if(USE_FIREBASE)return saveStudentAtomic(o,original);
     if(o.id){const i=DEMO.students.findIndex(s=>s.id===o.id);DEMO.students[i]=o;}
     else DEMO.students.push({...o,id:uid()}); saveDemo(DEMO);
   },
@@ -578,6 +610,7 @@ async function loadConfig(){
     const s=await DB.getSchool();
     APP_CFG.restDays = Array.isArray(s.restDays)? s.restDays : (TENANT==="skbelukar"?[5,6]:[0,6]);
     APP_CFG.replacementDays = s.replacementDays || {};
+    APP_CFG.rosterRevision=s.rosterRevision;
     APP_CFG.sesi = s.sesi || new Date().getFullYear();
     if(s.nama){ simpanNamaSekolah(s.nama); terapkanIdentiti(); }
     applyTheme(sessionTheme(s));
@@ -929,6 +962,8 @@ async function route(){
     // Muat tetapan terkini apabila guru beralih menu selepas admin mengubah kalendar.
     const [school,holidays]=await Promise.all([DB.getSchool(),DB.listHolidays()]);
     if(version!==routeVersion)return;
+    APP_CFG.rosterRevision=school.rosterRevision;
+    if(school.sesi)APP_CFG.sesi=school.sesi;
     APP_CFG.restDays=Array.isArray(school.restDays)?school.restDays:(TENANT==="skbelukar"?[5,6]:[0,6]);
     APP_CFG.replacementDays=school.replacementDays||{};APP_CFG.holidays=holidays;
     await ({dashboard:pageDashboard,kehadiran:pageKehadiran,murid:pageMurid,
@@ -954,7 +989,7 @@ function toggleDark(){
 async function pageDashboard(v){
   const [students,classes,users]=await Promise.all([DB.getStudents(),DB.getClasses(),DB.getUsers()]);
   const rmtAktif=studentView(students,classes).active;
-  const attendanceRoster=students.filter(aktifHariIni);
+  const attendanceRoster=rmtAktif.filter(aktifHariIni);
   const today=new Date(); const y=today.getFullYear(),m=today.getMonth(),d=today.getDate();
   // hadir hari ini merentas semua kelas
   let hadir=0,tidak=0;
@@ -997,7 +1032,8 @@ async function pageDashboard(v){
         <span class="rbadge ${doc.sah?'ok':(tot?'warn':'off')}">${doc.sah?'Disahkan':(tot?'Belum disahkan':'Tiada rekod')}</span>
         <span class="rmeta">${pct==null?'—':pct+'% kehadiran'}</span>
       </div>
-      <div class="rmeta">${bil} murid RMT${tot?` · ${h} hadir, ${x} tidak hadir`:''}</div>
+      <div class="rmeta">${bil} murid aktif · Sesi ${Number(APP_CFG.sesi)||y}</div>
+      ${tot?`<div class="rmeta">Rekod ${MONTHS[m]} ${y} · ${h} hadir, ${x} tidak hadir</div>`:''}
     </div>`);
   });
 
@@ -1036,7 +1072,7 @@ async function pageDashboard(v){
       </div>
       <div class="scard">
         <div class="sh">${IC.student}<div><div class="st">Murid RMT</div>
-          <div class="ss">Murid aktif · Semua kelas</div></div></div>
+          <div class="ss">Murid aktif · Sesi ${Number(APP_CFG.sesi)||y}</div></div></div>
         <div class="sv"><b id="hv-m">${rmtAktif.length}</b><span>murid</span></div>
       </div>
       <div class="scard">
@@ -1594,7 +1630,7 @@ async function rosterStudents(kelasId,year,month){
         .sort((a,b)=>a.nama.localeCompare(b.nama));
     }
   }
-  return (await DB.getStudents())
+  return (await currentStudents())
     .filter(s=>s.kelasId===kelasId&&aktifDalamTempoh(s,year,month))
     .sort((a,b)=>a.nama.localeCompare(b.nama));
 }
@@ -1618,7 +1654,7 @@ async function prosesNaikKelas(){
   for(const st of students){
     if(st.statusRMT!=='Aktif') continue;
     if(st.tahun>=6){
-      await DB.saveStudent({...st,statusRMT:'Tamat'});
+      await DB.saveStudent({...st,statusRMT:'Tamat'},st);
       tamat++;
     }else{
       const curCls=classes.find(c=>c.id===st.kelasId);
@@ -1631,7 +1667,7 @@ async function prosesNaikKelas(){
         }
       }
       if(!newKelasId) tiadaKelas++;
-      await DB.saveStudent({...st,tahun:st.tahun+1,kelasId:newKelasId});
+      await DB.saveStudent({...st,tahun:st.tahun+1,kelasId:newKelasId},st);
       naik++;
     }
   }
@@ -1656,7 +1692,7 @@ async function yearContext(year){
       act:Object.entries(snap.students).map(([id,st])=>({id,...st})).filter(s=>s.statusRMT==='Aktif')};
   }
   const [cls,students]=await Promise.all([DB.getClasses(),DB.getStudents()]);
-  return {classes:cls, act:students.filter(s=>s.statusRMT==='Aktif')};
+  return {classes:cls, act:studentView(students,cls).active};
 }
 
 async function pageRumusan(v){
@@ -2063,7 +2099,7 @@ async function pageImbas(v){
       if(q.length>4) SCAN.wedgeT=setTimeout(hantarKod,140);
       return;
     }
-    if(!SCAN.students) SCAN.students=await DB.getStudents();
+    if(!SCAN.students) SCAN.students=await currentStudents();
     const classes=SCAN.classes||(SCAN.classes=await DB.getClasses());
     const match=SCAN.students
       .filter(st=>aktifHariIni(st)&&st.nama.toLowerCase().includes(q))
@@ -2073,7 +2109,7 @@ async function pageImbas(v){
       return `<div class="sc-hit" data-sid="${st.id}"><b>${esc(st.nama)}</b><span>${esc(clsLabel(c))}</span></div>`;
     }).join(''):'<div class="sc-hit" style="color:var(--muted);cursor:default">Tiada murid padanan.</div>';
     $$('#sc-results .sc-hit[data-sid]').forEach(el=>el.onclick=()=>{
-      const st=SCAN.students.find(x=>x.id===el.dataset.sid);
+      const st=SCAN.students?.find(x=>x.id===el.dataset.sid);
       $('#sc-manual').value=''; box.innerHTML='';
       if(st) markStudent(st);
     });
@@ -2196,7 +2232,7 @@ async function handleScanText(raw){
   // Buang awalan "RMT" + pemisah. Sesetengah pengimbas menaip ':' sebagai ';' atau
   // aksara lain bergantung susun atur papan kekunci — jadi terima apa-apa pemisah.
   let sid=String(raw).trim().replace(/^RMT[^A-Za-z0-9]?/i,'');
-  if(!SCAN.students) SCAN.students=await DB.getStudents();
+  if(!SCAN.students) SCAN.students=await currentStudents();
   const st=SCAN.students.find(x=>x.id===sid);
   if(!st){ scanStatus('❌ QR tidak dikenali sebagai murid.','err'); return; }
   await markStudent(st);
@@ -2243,7 +2279,7 @@ async function printQRCards(kelasId){
   if(typeof qrcode==='undefined'){ toast('Pustaka QR belum dimuat. Semak sambungan internet & muat semula.','err'); return; }
   const [students,classes,school]=await Promise.all([DB.getStudents(),DB.getClasses(),DB.getSchool()]);
   const cls=classes.find(c=>c.id===kelasId)||{};
-  const roster=students.filter(s=>s.kelasId===kelasId&&aktifHariIni(s))
+  const roster=studentView(students,classes).active.filter(s=>s.kelasId===kelasId&&aktifHariIni(s))
     .sort((a,b)=>a.nama.localeCompare(b.nama));
   if(!roster.length){ toast('Tiada murid RMT aktif dalam kelas ini.','err'); return; }
   const cards=roster.map(st=>{
@@ -2526,8 +2562,12 @@ async function syncRoster2027(file,v){
   const rows=JSON.parse(new TextDecoder().decode(bytes));
   const school=fbDB.collection('settings').doc('school'),rosters=fbDB.collection('rosters');
   const settings=await school.get({source:'server'});
+  if(settings.data()?.rosterRevision){
+    APP_CFG.rosterRevision=settings.data().rosterRevision;
+    await pageMurid(v);
+    return toast('Senarai awal sudah digunakan. Tambah atau edit murid dalam senarai semasa.','ok');
+  }
   const students=await DB.getStudents(true);
-  const active=students.filter(s=>s.statusRMT==='Aktif');
   const classes=await DB.getClasses(true);
   const incoming=new Set(rows.map(kidKey)),seen=new Set();
   const ambiguous=students.some(s=>{
@@ -2541,12 +2581,9 @@ async function syncRoster2027(file,v){
   if(![2026,2027].includes(sesi))throw Error('Sesi semasa tidak sepadan dengan sesi 2027.');
   const plan=rosterPlan(rows,students,classes,name=>fbDB.collection(name).doc().id,used);
   const {updates,created,added,unknown,archived}=plan;
-  if(sesi===2027&&!updates.length&&!created.length&&settings.data()?.rosterRevision&&rosterMatches2027(rows,active)){
-    MURID_FILTER={q:'',kelasId:'',statusRMT:'Aktif'};
-    await pageMurid(v,[students,classes]);
-    return openModal('<div class="modal-head"><h3>Senarai sudah sepadan</h3></div><div class="modal-body">186 nama dan MyKid aktif telah disahkan. Tiada perubahan dibuat.</div><div class="modal-foot"><button class="btn" onclick="closeModal()">Tutup</button></div>');
-  }
-  if(updates.length+created.length>495)throw Error('Terlalu banyak perubahan untuk satu transaksi. Tiada rekod diubah.');
+  const existing=new Set(students.map(st=>st.id));
+  const newRows=updates.filter(st=>!existing.has(st.id));
+  if(updates.length+created.length+newRows.length>495)throw Error('Terlalu banyak perubahan untuk satu transaksi. Tiada rekod diubah.');
   if(!await confirmDialog('Gunakan 186 murid untuk sesi 2027? '+added+' baharu, '+(186-added)+' padanan MyKid, '+archived+' rekod ke arkib dan '+created.length+' kelas baharu. '+unknown+' jantina belum diisi. '+(sesi===2026?'Sesi 2026 akan disimpan dan sesi ditukar kepada 2027. ':'')+'Rekod di luar senarai termasuk Tahun 1 tidak lagi aktif.'))return;
   openModal('<div class="modal-head"><h3>Menyelaraskan sesi 2027</h3></div><div class="modal-body" id="sync-progress" role="status">Jangan tutup halaman sehingga semakan selesai.</div>');
   const progress=msg=>{const el=$('#sync-progress');if(el)el.textContent=msg;};
@@ -2566,6 +2603,8 @@ async function syncRoster2027(file,v){
         if(!doc.exists||fields.some(k=>doc.data()[k]!==s[k]))throw Error('Senarai berubah semasa semakan. Cuba semula.');
       }));
     }
+    const reservations=await Promise.all(newRows.map(st=>reserveStudent(tx,fbDB.collection('students'),st,st.id)));
+    reservations.forEach(write=>write());
     progress("Menyimpan arkib dan senarai baharu…");
     tx.set(backup,{...snapshot,jenis:'Sebelum penyelarasan 2027'});
     if(prior&&!prior.exists)tx.set(prior.ref,snapshot);
@@ -2576,7 +2615,7 @@ async function syncRoster2027(file,v){
   progress('Mengesahkan jumlah daripada pangkalan data…');
   const savedNotice='Transaksi sudah disimpan. Semakan semula belum selesai. Jangan ulang import.';
   try{
-  APP_CFG.sesi=2027;
+  APP_CFG.sesi=2027;APP_CFG.rosterRevision=backup.id;
   showCopies=false;
   SCAN.students=null;SCAN.classes=null;
   MURID_FILTER={q:'',kelasId:'',statusRMT:'Aktif'};
@@ -2666,13 +2705,14 @@ async function pageMurid(v,loaded){
         :`${isAdmin()?`<button class="btn" id="impBtn">Import CSV</button>`:''}
           <button class="btn btn-primary" id="addBtn">${IC.plus} Tambah Murid</button>`):''}
     </div>
-    ${isAdmin()&&TENANT==='skbelukar'&&USE_FIREBASE&&Number(APP_CFG.sesi)<=2027?`<div style="margin:0 0 15px">
+    ${APP_CFG.rosterRevision?'<p class="sub">Senarai semasa dikemas kini automatik. Gunakan Edit untuk menukar maklumat murid sedia ada.</p>':''}
+    ${isAdmin()&&TENANT==='skbelukar'&&USE_FIREBASE&&!APP_CFG.rosterRevision&&Number(APP_CFG.sesi)<=2027?`<div style="margin:0 0 15px">
       <button class="btn" id="sync-2027" ${checkingCopies?'disabled':''}>Selaras senarai 2027</button>
       <input type="file" hidden accept=".json" id="sync-file">
       <span role="status" id="sync-info">Pilih fail RMT-2027-186.json untuk semakan.</span>
     </div>`:''}
     ${isAdmin()&&copyMessage?'<p role="status">'+esc(copyMessage)+'</p>':''}
-    ${extra.size?`<p>${extra.size} rekod tambahan dengan MyKid dan nama yang sama. ${checkingCopies?'':'Semak sejarah dan kelas sebelum membuat perubahan.'}
+    ${extra.size?`<p>${extra.size} rekod tambahan dengan MyKid yang sama. ${checkingCopies?'':'Semak sejarah dan kelas sebelum membuat perubahan.'}
       <button id="toggleCopies" class="btn btn-sm">${showCopies?'Papar satu setiap murid':'Papar semua rekod'}</button></p>`:''}
     <div class="c8-toolbar no-print roster-tools">
       <div class="field"><label for="f-q">Cari nama atau MyKid</label><input id="f-q" value="${esc(MURID_FILTER.q)}" placeholder="Taip nama atau nombor MyKid…"></div>
@@ -2731,7 +2771,7 @@ const kidKey=s=>studentText(s.mykid).replace(/[-\s]/g,'');
 const nameKey=s=>JSON.stringify([studentText(s.nama),s.kelasId,s.jantina]);
 function studentMatch(a,b){
   const x=kidKey(a),y=kidKey(b);
-  return x&&y ? x===y : nameKey(a)===nameKey(b);
+  return x&&y ? x===y : studentText(a.nama)===studentText(b.nama);
 }
 function sameStudentCopy(a,b){
   return /^\d{12}$/.test(kidKey(a)) && kidKey(a)===kidKey(b)
@@ -2740,9 +2780,13 @@ function sameStudentCopy(a,b){
 }
 // Pilih wakil sekali untuk seluruh sekolah sebelum tapisan kelas dan carian.
 // Tarikh mula/tamat hanya digunakan semasa mengira kehadiran mengikut tempoh.
+async function currentStudents(){
+  const [students,classes]=await Promise.all([DB.getStudents(),DB.getClasses()]);
+  return studentView(students,classes).active;
+}
 function studentView(students,classes){
   const valid=new Set(classes.map(c=>c.id)),extra=new Set();
-  for(const group of studentGroups(students)){
+  for(const group of studentGroups(students,true)){
     group.sort((a,b)=>Number(valid.has(b.kelasId))-Number(valid.has(a.kelasId))||
       String(a.id).localeCompare(String(b.id)));
     for(const copy of group.slice(1))extra.add(copy);
@@ -2750,12 +2794,12 @@ function studentView(students,classes){
   const active=students.filter(s=>s.statusRMT==='Aktif'&&!extra.has(s));
   return {active,extra,unassigned:active.filter(s=>!valid.has(s.kelasId)).length};
 }
-function studentGroups(students){
+function studentGroups(students,display=false){
   const groups=new Map();
   for(const s of students){
     const id=kidKey(s);
     if(!/^\d{12}$/.test(id)||/^(\d)\1+$/.test(id)||!studentText(s.nama))continue;
-    const key=JSON.stringify([id,studentText(s.nama),s.jantina,s.statusRMT]);
+    const key=display&&s.statusRMT==='Aktif'?id:JSON.stringify([id,studentText(s.nama),s.jantina,s.statusRMT]);
     if(!groups.has(key))groups.set(key,[]);
     groups.get(key).push(s);
   }
@@ -2824,6 +2868,54 @@ async function archiveStudentCopy(keep,copy){
   saveDemo(DEMO);
   return true;
 }
+function validateKid(o){
+  const key=kidKey(o);
+  if(studentText(o.mykid)&&(!/^\d{12}$/.test(key)||/^(\d)\1+$/.test(key)))
+    throw Error('MyKid perlu 12 digit yang sah. Kosongkan jika belum ada.');
+  return key;
+}
+function identityKey(o){
+  return kidKey(o)?'kid:'+kidKey(o):'name:'+studentText(o.nama);
+}
+// Indeks dalaman dalam koleksi yang sama supaya peraturan kelas tetap digunakan.
+// Tiada nama atau MyKid pada dokumen indeks. ID murid dan kad QR tidak berubah.
+async function studentIndex(col,o){
+  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(TENANT+'|'+identityKey(o)));
+  return col.doc('idx_'+Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join(''));
+}
+async function reserveStudent(tx,col,o,id){
+  const ref=await studentIndex(col,o),slot=await tx.get(ref);
+  if(slot.exists){
+    const pointer=slot.data();
+    if(!pointer.identityIndex)throw Error('Indeks murid perlu disemak.');
+    if(pointer.duplicateOf!==id){
+      const other=await tx.get(col.doc(pointer.duplicateOf));
+      if(other.exists&&!other.data().duplicateOf&&identityKey(other.data())===identityKey(o))
+        throw Object.assign(Error('Murid sudah didaftarkan. Semak senarai aktif atau arkib.'),{code:'duplicate-student'});
+    }
+  }
+  return ()=>tx.set(ref,{identityIndex:true,duplicateOf:id,kelasId:o.kelasId||null});
+}
+async function saveStudentAtomic(o,original){
+  const col=fbDB.collection('students'),ref=o.id?col.doc(o.id):col.doc();
+  const data={...o};
+  if(!original||o.mykid!==original.mykid)data.mykid=validateKid(o);
+  delete data.id;
+  await fbDB.runTransaction(async tx=>{
+    if(o.id){
+      const current=await tx.get(ref);
+      const fields=['nama','mykid','jantina','kelasId','tahun','statusRMT','mula','tamat','duplicateOf'];
+      if(!original||original.id!==o.id||!current.exists||fields.some(k=>current.data()[k]!==original[k]))
+        throw Error('Rekod sudah berubah. Tutup borang dan buka semula rekod terkini.');
+    }
+    if(!o.id||identityKey(original)!==identityKey(o)){
+      const reserve=await reserveStudent(tx,col,data,ref.id);
+      reserve();
+    }
+    tx.set(ref,data,{merge:true});
+  });
+  return ref.id;
+}
 function withStudentLock(fn){
   return navigator.locks ? navigator.locks.request('ermts-students',fn) : fn();
 }
@@ -2832,9 +2924,11 @@ async function importStudents(rows){
   let added=0,skipped=0,archived=0,review=0,used;
   const checked=new Set();
   for(const row of rows){
+    try{row.mykid=validateKid(row);}catch{skipped++;review++;continue;}
     const matches=students.filter(s=>studentMatch(s,row));
     if(!matches.length){
-      await DB.saveStudent(row);
+      try{await DB.saveStudent(row);}
+      catch(e){if(e.code!=='duplicate-student')throw e;skipped++;review++;continue;}
       students.push(row);
       added++;
       continue;
@@ -2915,12 +3009,15 @@ function studentModal(s,classes,v){
     button.disabled=true;
     try{
       const saved=await withStudentLock(async()=>{
-        if((await DB.getStudents(true)).some(other=>other.id!==obj.id&&other.statusRMT!=='Tamat'&&studentMatch(other,obj)))return false;
-        await DB.saveStudent(obj);
+        obj.mykid=validateKid(obj);
+        const all=await DB.getStudents(true);
+        if(all.some(other=>other.id!==obj.id&&studentMatch(other,obj)&&
+          (!isEdit||identityKey(s)!==identityKey(obj)||other.statusRMT!=='Tamat'&&obj.statusRMT!=='Tamat')))return false;
+        await DB.saveStudent(obj,isEdit?s:null);
         return true;
       });
-      if(!saved){toast('Murid mungkin sudah wujud. Semak MyKid atau edit rekod asal.','err');return;}
-    }finally{button.disabled=false;}
+      if(!saved){toast('Semak rekod asal dalam senarai aktif atau arkib. Jika nama sama, pastikan MyKid kedua-dua murid diisi.','err');return;}
+    }catch(e){toast(authErr(e),'err');return;}finally{button.disabled=false;}
     DB.addLog(isEdit?'Edit murid':'Tambah murid',obj.nama); closeModal(); toast('Murid disimpan','ok'); pageMurid(v);
   };
 }
@@ -2982,7 +3079,7 @@ function importCSVModal(classes,v){
         openModal('<div class="modal-head"><h3>Hasil import</h3></div><div class="modal-body">'+esc(summary)+'</div><div class="modal-foot"><button class="btn btn-primary" onclick="closeModal()">Tutup</button></div>');
       }else toast(summary,'ok');
       pageMurid(v);
-    }finally{button.disabled=false;button.textContent='Import';}
+    }catch(e){toast('Import terganggu. Semak senarai semasa. '+authErr(e),'err');}finally{button.disabled=false;button.textContent='Import';}
   };
 }
 

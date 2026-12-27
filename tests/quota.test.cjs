@@ -9,12 +9,17 @@ test('shared school feeds, confirmed updates, server validation and logout',asyn
   const snap=n=>({docs:[{id:'a',data:()=>({n})}],metadata:{}});
   const ctx={fbDB:{collection:()=>col},setTimeout,clearTimeout};
   vm.runInNewContext(src.slice(src.indexOf('const schoolFeeds='),src.indexOf('const DB =')),ctx);
+  let updates=0;ctx.refreshStudentScreens=()=>updates++;
   const read=()=>ctx.schoolRows('students');
   const requests=Array.from({length:30},read);
   send(snap(1));
   (await Promise.all(requests))[0][0].n=9;
   assert.equal((await read())[0].n,1);
+  send({...snap(2),metadata:{hasPendingWrites:true}});
+  assert.equal(updates,0);
   send(snap(2));
+  send(snap(2));
+  assert.equal(updates,1);
   assert.equal((await read())[0].n,2);
   assert.equal((await ctx.schoolRows('students',true))[0].n,8);
   assert.equal(watches,1);
@@ -35,4 +40,22 @@ test('dashboard initially reads only one attendance document per class',async()=
   await ctx.pageDashboard({});
   assert.equal(calls.length,16);
   assert.equal(new Set(calls).size,16);
+});
+test('live change refreshes open totals, defers during edit and clears QR cache',async()=>{
+  let tick,calls=[];
+  const ctx={CURRENT:{},location:{hash:'#murid'},SCAN:{students:[{}],classes:[{}]},checkingCopies:false,
+    $:id=>id==='#modal-back'?{classList:{contains:()=>ctx.editing}}:null,
+    document:{},editing:true,setTimeout:f=>{tick=f;},clearTimeout(){},
+    pageMurid:async()=>calls.push('murid'),pageDashboard:async()=>calls.push('dashboard'),pageKelas:async()=>calls.push('kelas')};
+  vm.runInNewContext(src.slice(src.indexOf('const schoolFeeds='),src.indexOf('const DB =')),ctx);
+  ctx.refreshStudentScreens();
+  tick();
+  assert.equal(ctx.SCAN.students,null);
+  assert.equal(calls.length,0);
+  ctx.editing=false;tick();
+  for(const page of ['kelas','dashboard','kehadiran']){
+    ctx.location.hash='#'+page;
+    ctx.refreshStudentScreens();tick();
+  }
+  assert.deepEqual(calls,['murid','kelas','dashboard']);
 });
