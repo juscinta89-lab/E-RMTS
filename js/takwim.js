@@ -54,7 +54,7 @@ window.KPM_KALENDAR = {
     A:[ /* Kedah, Kelantan, Terengganu */
       ['2026-01-01','2026-01-10','Cuti Akhir Persekolahan 2025'],
       ['2026-02-15','2026-02-19','Cuti Tahun Baru Cina'],
-      ['2026-03-19','2026-03-19','Cuti Tambahan Hari Raya Aidilfitri'],
+      ['2026-03-18','2026-03-19','Cuti Tambahan Hari Raya Aidilfitri'],
       ['2026-03-20','2026-03-28','Cuti Penggal 1'],
       ['2026-05-22','2026-06-06','Cuti Pertengahan Tahun'],
       ['2026-08-28','2026-09-05','Cuti Penggal 2'],
@@ -65,7 +65,7 @@ window.KPM_KALENDAR = {
            Sabah, Sarawak, Selangor, WP KL/Labuan/Putrajaya */
       ['2026-01-01','2026-01-11','Cuti Akhir Persekolahan 2025'],
       ['2026-02-16','2026-02-20','Cuti Tahun Baru Cina'],
-      ['2026-03-19','2026-03-20','Cuti Tambahan Hari Raya Aidilfitri'],
+      ['2026-03-18','2026-03-20','Cuti Tambahan Hari Raya Aidilfitri'],
       ['2026-03-21','2026-03-29','Cuti Penggal 1'],
       ['2026-05-23','2026-06-07','Cuti Pertengahan Tahun'],
       ['2026-08-29','2026-09-06','Cuti Penggal 2'],

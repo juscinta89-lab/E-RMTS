@@ -69,3 +69,13 @@ test('hide previous holiday years without removing report history',()=>{
   assert.deepEqual(c.holidaysForYear(all,2027),[all[1]]);
   assert.equal(all.length,3);
 });
+test('KPM extra Aidilfitri holiday 18 March 2026 for both groups, without rewriting saved history',()=>{
+  const k=kpm();
+  for(const group of ['A','B']){
+    const dates=k.binaCutiKPM(2026,group,true).map(h=>h.date);
+    assert.equal(dates.includes('2026-03-17'),false);
+    for(const d of [18,19,20])assert.equal(dates.filter(x=>x==='2026-03-'+d).length,1);
+  }
+  const saved=[{date:'2026-03-18',nama:'Manual'}];
+  assert.deepEqual(k.schoolHolidays(saved).filter(h=>h.date.startsWith('2026')),saved);
+});
